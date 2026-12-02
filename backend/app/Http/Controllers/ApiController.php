@@ -88,15 +88,54 @@ class ApiController extends Controller
         $data = $request->validate([
             'name'=>'required','phone'=>'nullable','parent_name'=>'nullable','parent_phone'=>'nullable','email'=>'nullable|email','grade'=>'nullable','curriculum'=>'nullable','status'=>'nullable','allow_lessons_with_debt'=>'nullable|boolean','notes'=>'nullable',
             'subjects'=>'nullable|array','subjects.*'=>'required|string|max:150',
+            'assignments'=>'sometimes|array',
+            'assignments.*.teacher_id'=>'required|exists:teachers,id',
+            'assignments.*.subject'=>'required|string|max:150|distinct',
+            'assignments.*.lesson_price'=>'required|numeric|min:0',
+            'assignments.*.academy_percentage'=>'required|numeric|min:0|max:99.99',
+            'assignments.*.supervisor_id'=>'nullable|exists:supervisors,id',
         ]);
         $subjects = collect($data['subjects'] ?? [])->map(fn($v) => trim($v))->filter()->unique()->values()->all();
-        unset($data['subjects']);
-        $student = DB::transaction(function () use ($data, $subjects) {
+        $assignments = collect($data['assignments'] ?? [])->map(function ($assignment) {
+            $assignment['subject'] = trim($assignment['subject']);
+            return $assignment;
+        })->values()->all();
+
+        // New clients can submit one teacher assignment per selected subject.
+        // Older app versions remain compatible when the assignments key is omitted.
+        if (array_key_exists('assignments', $data) && $assignments) {
+            $assignedSubjects = collect($assignments)->pluck('subject')->all();
+            if (count($assignedSubjects) !== count($subjects) || array_diff($subjects, $assignedSubjects) || array_diff($assignedSubjects, $subjects)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'يجب تحديد مدرس واحد لكل مادة اختيرت للطالب، دون تكرار المادة.',
+                ], 422);
+            }
+        }
+
+        unset($data['subjects'], $data['assignments']);
+        $student = DB::transaction(function () use ($data, $subjects, $assignments) {
             $student = Student::create($data);
-            foreach ($subjects as $subject) StudentSubject::create(['student_id' => $student->id, 'subject' => $subject]);
+            foreach ($subjects as $subject) {
+                StudentSubject::create(['student_id' => $student->id, 'subject' => $subject]);
+            }
+            foreach ($assignments as $assignment) {
+                $gross = (float) $assignment['lesson_price'];
+                $percentage = (float) $assignment['academy_percentage'];
+                TeacherStudentSubject::create([
+                    'teacher_id' => $assignment['teacher_id'],
+                    'student_id' => $student->id,
+                    'subject' => $assignment['subject'],
+                    'lesson_price' => round($gross, 2),
+                    'teacher_rate' => round($gross * (1 - $percentage / 100), 2),
+                    'academy_percentage' => $percentage,
+                    'supervisor_id' => $assignment['supervisor_id'] ?? null,
+                    'status' => 'active',
+                ]);
+            }
             return $student;
         });
-        return response()->json(['success'=>true,'data'=>$student->fresh()->load(['subjects','teachers','groups'])], 201);
+        return response()->json(['success'=>true,'data'=>$student->fresh()->load(['subjects','teachers','groups','teacherAssignments.supervisor'])], 201);
     }
 
     public function show(Student $student)
