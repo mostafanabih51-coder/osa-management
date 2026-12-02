@@ -12,6 +12,8 @@ class StudentsScreen extends StatefulWidget {
 class _StudentsScreenState extends State<StudentsScreen> {
   List<dynamic> students = [];
   List<String> subjects = [];
+  List<dynamic> teachers = [];
+  List<dynamic> supervisors = [];
   bool loading = true;
   String? loadError;
 
@@ -66,6 +68,8 @@ class _StudentsScreenState extends State<StudentsScreen> {
     } catch (e) {
       firstError ??= e;
     }
+    try { teachers = list(await ApiService.get('teachers')); } catch (e) { firstError ??= e; }
+    try { supervisors = list(await ApiService.get('supervisors')); } catch (e) { firstError ??= e; }
     if (subjects.isEmpty) subjects = List<String>.from(fallbackSubjects);
     if (!mounted) return;
     setState(() {
@@ -88,6 +92,10 @@ class _StudentsScreenState extends State<StudentsScreen> {
           .map(subjectName)
           .where((x) => x.trim().isNotEmpty),
     };
+    final selectedTeacherBySubject = <String, int?>{};
+    final lessonPriceBySubject = <String, String>{};
+    final academyPercentageBySubject = <String, String>{};
+    final supervisorBySubject = <String, int?>{};
     final key = GlobalKey<FormState>();
 
     final ok = await showDialog<bool>(
@@ -154,6 +162,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
                               setDialogState(() {
                                 if (value == true) {
                                   selected.add(subject);
+                                  academyPercentageBySubject.putIfAbsent(subject, () => '0');
                                 } else {
                                   selected.remove(subject);
                                 }
@@ -161,6 +170,64 @@ class _StudentsScreenState extends State<StudentsScreen> {
                             },
                           ),
                         ),
+                        if (existing == null && selected.isNotEmpty) ...[
+                          const Divider(height: 24),
+                          const Text('تحديد مدرس لكل مادة', style: TextStyle(fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 8),
+                          if (teachers.isEmpty)
+                            const Text('لا يوجد مدرسون متاحون. أضف المدرسين أولًا قبل تسجيل الطالب بمواده.'),
+                          ...selected.map((subject) {
+                            final selectedTeacher = teachers.any((item) => id(item) == selectedTeacherBySubject[subject])
+                                ? selectedTeacherBySubject[subject] : null;
+                            final selectedSupervisor = supervisors.any((item) => id(item) == supervisorBySubject[subject])
+                                ? supervisorBySubject[subject] : null;
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 10),
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(subject, style: const TextStyle(fontWeight: FontWeight.bold)),
+                                    DropdownButtonFormField<int>(
+                                      value: selectedTeacher,
+                                      decoration: const InputDecoration(labelText: 'المدرس المسؤول *'),
+                                      items: teachers.map((item) => DropdownMenuItem<int>(
+                                        value: id(item), child: Text('${item['name'] ?? ''}'),
+                                      )).toList(),
+                                      onChanged: (value) => setDialogState(() => selectedTeacherBySubject[subject] = value),
+                                    ),
+                                    TextFormField(
+                                      key: ValueKey('lesson-price-$subject'),
+                                      initialValue: lessonPriceBySubject[subject] ?? '',
+                                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                      decoration: const InputDecoration(labelText: 'سعر الحصة للطالب *'),
+                                      onChanged: (value) => lessonPriceBySubject[subject] = value,
+                                    ),
+                                    TextFormField(
+                                      key: ValueKey('academy-percent-$subject'),
+                                      initialValue: academyPercentageBySubject[subject] ?? '0',
+                                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                      decoration: const InputDecoration(labelText: 'نسبة الأكاديمية %'),
+                                      onChanged: (value) => academyPercentageBySubject[subject] = value,
+                                    ),
+                                    DropdownButtonFormField<int?>(
+                                      value: selectedSupervisor,
+                                      decoration: const InputDecoration(labelText: 'المشرف (اختياري)'),
+                                      items: <DropdownMenuItem<int?>>[
+                                        const DropdownMenuItem<int?>(value: null, child: Text('بدون مشرف')),
+                                        ...supervisors.map((item) => DropdownMenuItem<int?>(
+                                          value: id(item), child: Text('${item['name'] ?? ''}'),
+                                        )),
+                                      ],
+                                      onChanged: (value) => setDialogState(() => supervisorBySubject[subject] = value),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
                       ],
                     ),
                   ),
@@ -173,9 +240,20 @@ class _StudentsScreenState extends State<StudentsScreen> {
                 ),
                 FilledButton(
                   onPressed: () {
-                    if (key.currentState!.validate()) {
-                      Navigator.pop(dialogContext, true);
+                    if (!key.currentState!.validate()) return;
+                    if (existing == null) {
+                      for (final subject in selected) {
+                        final teacherId = selectedTeacherBySubject[subject];
+                        final price = double.tryParse(lessonPriceBySubject[subject] ?? '');
+                        final percentage = double.tryParse(academyPercentageBySubject[subject] ?? '0');
+                        if (teacherId == null || price == null || price < 0 ||
+                            percentage == null || percentage < 0 || percentage > 99.99) {
+                          msg('حدد مدرسًا وأدخل سعر الحصة ونسبة أكاديمية صحيحة لمادة: $subject');
+                          return;
+                        }
+                      }
                     }
+                    Navigator.pop(dialogContext, true);
                   },
                   child: const Text('حفظ'),
                 ),
@@ -197,6 +275,14 @@ class _StudentsScreenState extends State<StudentsScreen> {
           'status': 'active',
           'allow_lessons_with_debt': allowLessonsWithDebt,
           'subjects': selected.toList(),
+          if (existing == null)
+            'assignments': selected.map((subject) => {
+              'subject': subject,
+              'teacher_id': selectedTeacherBySubject[subject],
+              'lesson_price': double.parse(lessonPriceBySubject[subject]!),
+              'academy_percentage': double.parse(academyPercentageBySubject[subject] ?? '0'),
+              'supervisor_id': supervisorBySubject[subject],
+            }).toList(),
         };
         if (existing == null) {
           await ApiService.post('students', body);
