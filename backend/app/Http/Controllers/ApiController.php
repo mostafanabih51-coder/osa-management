@@ -103,7 +103,7 @@ class ApiController extends Controller
 
         // New clients can submit one teacher assignment per selected subject.
         // Older app versions remain compatible when the assignments key is omitted.
-        if (array_key_exists('assignments', $data) && $assignments) {
+        if (array_key_exists('assignments', $data)) {
             $assignedSubjects = collect($assignments)->pluck('subject')->all();
             if (count($assignedSubjects) !== count($subjects) || array_diff($subjects, $assignedSubjects) || array_diff($assignedSubjects, $subjects)) {
                 return response()->json([
