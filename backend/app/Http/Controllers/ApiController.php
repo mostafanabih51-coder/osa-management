@@ -162,6 +162,7 @@ class ApiController extends Controller
                     if (!$existing->has($subject)) StudentSubject::create(['student_id' => $student->id, 'subject' => $subject]);
                 }
                 StudentSubject::where('student_id', $student->id)->whereNotIn('subject', $subjects)->delete();
+                TeacherStudentSubject::where('student_id', $student->id)->whereNotIn('subject', $subjects)->delete();
             }
         });
         return response()->json(['success'=>true,'data'=>$student->fresh()->load(['subjects','teachers','groups'])]);
