@@ -15,7 +15,7 @@ class LessonController extends Controller
         if ($d['type'] === 'private') {
             if (empty($d['student_id'])) throw ValidationException::withMessages(['student_id' => 'الطالب مطلوب للحصة الخاصة.']);
             $assignment = TeacherStudentSubject::where(['teacher_id'=>$d['teacher_id'],'student_id'=>$d['student_id'],'subject'=>$d['subject'],'status'=>'active'])->first();
-            if (!$assignment) throw ValidationException::withMessages(['relation'=>'اربط الطالب بالمدرس والمادة وحدد سعر المدرس أولًا من صفحة المدرسين.']);
+            if (empty($d['is_trial']) && !$assignment) throw ValidationException::withMessages(['relation'=>'اربط الطالب بالمدرس والمادة وحدد سعر المدرس أولًا من صفحة المدرسين.']);
         } else {
             if (empty($d['group_id'])) throw ValidationException::withMessages(['group_id'=>'المجموعة مطلوبة لحصة الجروب.']);
             $g = Group::withCount('students')->find($d['group_id']);
@@ -36,19 +36,22 @@ class LessonController extends Controller
 
     public function store(Request $r)
     {
-        $d=$r->validate(['type'=>['required',Rule::in(['group','private'])],'teacher_id'=>'required|integer|exists:teachers,id','supervisor_id'=>'nullable|integer|exists:supervisors,id','group_id'=>'nullable|integer|exists:groups,id','student_id'=>'nullable|integer|exists:students,id','subject'=>'required|string|max:255','starts_at'=>'required|date','ends_at'=>'required|date|after:starts_at','zoom_url'=>'nullable|string','status'=>['nullable',Rule::in(['scheduled','cancelled'])],'teacher_rate'=>'nullable|numeric|min:0','supervisor_rate'=>'nullable|numeric|min:0','notes'=>'nullable|string']);
+        $d=$r->validate(['type'=>['required',Rule::in(['group','private'])],'teacher_id'=>'required|integer|exists:teachers,id','supervisor_id'=>'nullable|integer|exists:supervisors,id','group_id'=>'nullable|integer|exists:groups,id','student_id'=>'nullable|integer|exists:students,id','subject'=>'required|string|max:255','starts_at'=>'required|date','ends_at'=>'required|date|after:starts_at','zoom_url'=>'nullable|string','status'=>['nullable',Rule::in(['scheduled','cancelled'])],'teacher_rate'=>'nullable|numeric|min:0','supervisor_rate'=>'nullable|numeric|min:0','is_trial'=>'sometimes|boolean','notes'=>'nullable|string']);
+        $d['is_trial']=(bool)($d['is_trial']??false);
+        if($d['is_trial'] && $d['type']!=='private') return response()->json(['success'=>false,'message'=>'الحصة التجريبية المجانية متاحة للحصص الخاصة فقط.'],422);
         $this->relations($d);
-        if($d['type']==='private' && !Student::whereKey($d['student_id'])->value('allow_lessons_with_debt') && $this->studentOutstandingBalance((int)$d['student_id']) > 0.009) return response()->json(['success'=>false,'message'=>'تم إيقاف الحصص الجديدة لهذا الطالب بسبب وجود مديونية؛ سجّل السداد أو غيّر سياسة الطالب أولًا.'],422);
+        if(!$d['is_trial'] && $d['type']==='private' && !Student::whereKey($d['student_id'])->value('allow_lessons_with_debt') && $this->studentOutstandingBalance((int)$d['student_id']) > 0.009) return response()->json(['success'=>false,'message'=>'تم إيقاف الحصص الجديدة لهذا الطالب بسبب وجود مديونية؛ سجّل السداد أو غيّر سياسة الطالب أولًا.'],422);
         if($d['type']==='group') $d['student_id']=null; else $d['group_id']=null;
         $assignment=$d['type']==='private'?TeacherStudentSubject::where(['teacher_id'=>$d['teacher_id'],'student_id'=>$d['student_id'],'subject'=>$d['subject'],'status'=>'active'])->first():null;
         $g=$d['type']==='group'?Group::find($d['group_id']):null;
-        if(!array_key_exists('teacher_rate',$d)||$d['teacher_rate']===null) $d['teacher_rate']=$assignment?->teacher_rate??$g?->teacher_rate;
+        if($d['is_trial']) { $d['teacher_rate']=0; $d['supervisor_rate']=0; }
+        elseif(!array_key_exists('teacher_rate',$d)||$d['teacher_rate']===null) $d['teacher_rate']=$assignment?->teacher_rate??$g?->teacher_rate;
         if(!array_key_exists('supervisor_rate',$d)||$d['supervisor_rate']===null) $d['supervisor_rate']=LessonSetting::where('lesson_type',$d['type'])->where('active',true)->value('supervisor_rate')??0;
         $d['status']=$d['status']??'scheduled'; $d['teacher_rate']=$d['teacher_rate']??0; $d['supervisor_rate']=$d['supervisor_rate']??0; $d['teacher_due']=$d['teacher_rate']; $d['supervisor_due']=$d['supervisor_rate'];
         $lesson=DB::transaction(function()use($d){
             // A scheduled lesson is not earned yet. Create financial dues only when completion is confirmed.
             $l=Lesson::create($d);
-            if($l->status==='completed') {
+            if($l->status==='completed' && !$l->is_trial) {
                 $month=$l->starts_at?->format('Y-m');
                 if($l->type==='private' && $l->student_id)$this->countPlanLesson((int)$l->student_id,(string)$l->subject,false,$month);
                 if($l->type==='group'){$ids=Attendance::where('lesson_id',$l->id)->whereIn('status',['present','late'])->pluck('student_id');foreach($ids as $studentId)$this->countPlanLesson((int)$studentId,(string)$l->subject,true,$month);}
@@ -124,7 +127,7 @@ class LessonController extends Controller
                 }
                 $this->recordSubscriptionUsage($lesson);
             }
-            if($lesson->status==='completed')$this->ensureCompletedLessonDues($lesson);
+            if($lesson->status==='completed' && !$lesson->is_trial)$this->ensureCompletedLessonDues($lesson);
         });
         return response()->json(['success'=>true,'data'=>$lesson->fresh()->load(['teacher','supervisor','group.teacher','group.students','student','teacherDueRecord','supervisorDueRecord'])]);
     }
@@ -177,6 +180,8 @@ class LessonController extends Controller
      */
     private function ensureCompletedLessonDues(Lesson $lesson): void
     {
+        if ($lesson->is_trial) return;
+
         TeacherLessonDue::firstOrCreate(
             ['lesson_id' => $lesson->id],
             ['teacher_id' => $lesson->teacher_id, 'amount' => $lesson->teacher_due ?? $lesson->teacher_rate ?? 0, 'paid_amount' => 0, 'status' => 'unpaid']
@@ -204,11 +209,13 @@ class LessonController extends Controller
                 $this->ensureCompletedLessonDues($lesson);
                 return;
             }
-            if($lesson->type==='private' && $lesson->student_id)$this->countPlanLesson((int)$lesson->student_id,(string)$lesson->subject,false,$lesson->starts_at?->format('Y-m'));
-            if($lesson->type==='group'){$ids=Attendance::where('lesson_id',$lesson->id)->whereIn('status',['present','late'])->pluck('student_id');foreach($ids as $studentId)$this->countPlanLesson((int)$studentId,(string)$lesson->subject,true,$lesson->starts_at?->format('Y-m'));}
+            if(!$lesson->is_trial && $lesson->type==='private' && $lesson->student_id)$this->countPlanLesson((int)$lesson->student_id,(string)$lesson->subject,false,$lesson->starts_at?->format('Y-m'));
+            if(!$lesson->is_trial && $lesson->type==='group'){$ids=Attendance::where('lesson_id',$lesson->id)->whereIn('status',['present','late'])->pluck('student_id');foreach($ids as $studentId)$this->countPlanLesson((int)$studentId,(string)$lesson->subject,true,$lesson->starts_at?->format('Y-m'));}
             $lesson->update(['status'=>'completed','completed_at'=>now()]);
-            $this->recordSubscriptionUsage($lesson->fresh());
-            $this->ensureCompletedLessonDues($lesson->fresh());
+            if(!$lesson->is_trial) {
+                $this->recordSubscriptionUsage($lesson->fresh());
+                $this->ensureCompletedLessonDues($lesson->fresh());
+            }
         });
         return ['success'=>true,'data'=>$lesson->fresh()->load(['teacherDueRecord','supervisorDueRecord'])];
     }
