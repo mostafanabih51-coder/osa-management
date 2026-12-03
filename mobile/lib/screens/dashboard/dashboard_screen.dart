@@ -110,7 +110,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             Row(
               children: [
-                Icon(icon, color: AppColors.magenta, size: 30),
+                Icon(icon, color: Colors.white, size: 30),
                 const Spacer(),
                 Icon(Icons.arrow_outward_rounded,
                     color: AppColors.yellow, size: 19),
