@@ -105,10 +105,10 @@ class ApiController extends Controller
         // Older app versions remain compatible when the assignments key is omitted.
         if (array_key_exists('assignments', $data)) {
             $assignedSubjects = collect($assignments)->pluck('subject')->all();
-            if (count($assignedSubjects) !== count($subjects) || array_diff($subjects, $assignedSubjects) || array_diff($assignedSubjects, $subjects)) {
+            if (count($assignedSubjects) !== count(array_unique($assignedSubjects)) || array_diff($assignedSubjects, $subjects)) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'يجب تحديد مدرس واحد لكل مادة اختيرت للطالب، دون تكرار المادة.',
+                    'message' => 'تأكد من عدم تكرار المادة، وأن كل إسناد يخص مادة مضافة للطالب.',
                 ], 422);
             }
         }
@@ -162,7 +162,7 @@ class ApiController extends Controller
                     if (!$existing->has($subject)) StudentSubject::create(['student_id' => $student->id, 'subject' => $subject]);
                 }
                 StudentSubject::where('student_id', $student->id)->whereNotIn('subject', $subjects)->delete();
-                TeacherStudentSubject::where('student_id', $student->id)->whereNotIn('subject', $subjects)->delete();
+                TeacherStudentSubject::where('student_id', $student->id)->whereNotIn('subject', $subjects)->where('status', 'active')->update(['status' => 'inactive']);
             }
         });
         return response()->json(['success'=>true,'data'=>$student->fresh()->load(['subjects','teachers','groups'])]);
@@ -192,8 +192,8 @@ class ApiController extends Controller
     public function removeStudentTeacher(Student $student, TeacherStudentSubject $assignment)
     {
         abort_unless($assignment->student_id === $student->id, 404);
-        $assignment->delete();
-        return response()->json(['success'=>true]);
+        $assignment->update(['status' => 'inactive']);
+        return response()->json(['success'=>true,'message'=>'تم إنهاء الإسناد مع الاحتفاظ بسجله.']);
     }
 
     public function teachers() { return Teacher::withCount(['schedules'])->latest()->paginate(25); }
