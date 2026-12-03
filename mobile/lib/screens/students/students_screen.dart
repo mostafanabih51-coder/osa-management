@@ -187,7 +187,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
                           if (teacherLoadError != null)
                             Text('تعذر تحميل قائمة المدرسين. تأكد من أن حسابك لديه صلاحية عرض المدرسين (view_teachers)، ثم أعد المحاولة.\n$teacherLoadError')
                           else if (teachers.isEmpty)
-                            const Text('لا يوجد مدرسون متاحون. أضف المدرسين أولًا قبل تسجيل الطالب بمواده.'),
+                            const Text('يمكنك تسجيل الطالب ومواده الآن، ثم تعيين المدرس لاحقًا.'),
                           ...selected.map((subject) {
                             final selectedTeacher = teachers.any((item) => id(item) == selectedTeacherBySubject[subject])
                                 ? selectedTeacherBySubject[subject] : null;
@@ -203,7 +203,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
                                     Text(subject, style: const TextStyle(fontWeight: FontWeight.bold)),
                                     DropdownButtonFormField<int>(
                                       value: selectedTeacher,
-                                      decoration: const InputDecoration(labelText: 'المدرس المسؤول *'),
+                                      decoration: const InputDecoration(labelText: 'المدرس المسؤول (اختياري)'),
                                       items: teachers.map((item) => DropdownMenuItem<int>(
                                         value: id(item), child: Text('${item['name'] ?? ''}'),
                                       )).toList(),
@@ -253,21 +253,15 @@ class _StudentsScreenState extends State<StudentsScreen> {
                 FilledButton(
                   onPressed: () {
                     if (!key.currentState!.validate()) return;
-                    if (existing == null && selected.isNotEmpty &&
-                        (teacherLoadError != null || teachers.isEmpty)) {
-                      msg(teacherLoadError != null
-                          ? 'تعذر تحميل المدرسين. راجع صلاحية view_teachers ثم أعد المحاولة.'
-                          : 'لا يوجد مدرسون متاحون. أضف المدرسين أولًا.');
-                      return;
-                    }
                     if (existing == null) {
                       for (final subject in selected) {
                         final teacherId = selectedTeacherBySubject[subject];
+                        if (teacherId == null) continue;
                         final price = double.tryParse(lessonPriceBySubject[subject] ?? '');
                         final percentage = double.tryParse(academyPercentageBySubject[subject] ?? '0');
-                        if (teacherId == null || price == null || price < 0 ||
+                        if (price == null || price < 0 ||
                             percentage == null || percentage < 0 || percentage > 99.99) {
-                          msg('حدد مدرسًا وأدخل سعر الحصة ونسبة أكاديمية صحيحة لمادة: $subject');
+                          msg('أدخل سعر الحصة ونسبة أكاديمية صحيحة لمادة: $subject، أو اترك المدرس دون تحديد الآن.');
                           return;
                         }
                       }
@@ -285,6 +279,15 @@ class _StudentsScreenState extends State<StudentsScreen> {
 
     if (ok == true) {
       try {
+        final assignments = selected
+            .where((subject) => selectedTeacherBySubject[subject] != null)
+            .map((subject) => {
+              'subject': subject,
+              'teacher_id': selectedTeacherBySubject[subject],
+              'lesson_price': double.parse(lessonPriceBySubject[subject]!),
+              'academy_percentage': double.parse(academyPercentageBySubject[subject] ?? '0'),
+              'supervisor_id': supervisorBySubject[subject],
+            }).toList();
         final body = {
           'name': name.text.trim(),
           'phone': phone.text.trim(),
@@ -294,14 +297,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
           'status': 'active',
           'allow_lessons_with_debt': allowLessonsWithDebt,
           'subjects': selected.toList(),
-          if (existing == null)
-            'assignments': selected.map((subject) => {
-              'subject': subject,
-              'teacher_id': selectedTeacherBySubject[subject],
-              'lesson_price': double.parse(lessonPriceBySubject[subject]!),
-              'academy_percentage': double.parse(academyPercentageBySubject[subject] ?? '0'),
-              'supervisor_id': supervisorBySubject[subject],
-            }).toList(),
+          if (existing == null && assignments.isNotEmpty) 'assignments': assignments,
         };
         if (existing == null) {
           await ApiService.post('students', body);
