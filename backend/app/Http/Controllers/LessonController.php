@@ -15,6 +15,7 @@ class LessonController extends Controller
         if ($d['type'] === 'private') {
             if (empty($d['student_id'])) throw ValidationException::withMessages(['student_id' => 'الطالب مطلوب للحصة الخاصة.']);
             $assignment = TeacherStudentSubject::where(['teacher_id'=>$d['teacher_id'],'student_id'=>$d['student_id'],'subject'=>$d['subject'],'status'=>'active'])->first();
+            // A free trial may be delivered by a teacher before a permanent student assignment exists.
             if (empty($d['is_trial']) && !$assignment) throw ValidationException::withMessages(['relation'=>'اربط الطالب بالمدرس والمادة وحدد سعر المدرس أولًا من صفحة المدرسين.']);
         } else {
             if (empty($d['group_id'])) throw ValidationException::withMessages(['group_id'=>'المجموعة مطلوبة لحصة الجروب.']);
