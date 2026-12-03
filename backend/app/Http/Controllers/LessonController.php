@@ -82,7 +82,7 @@ class LessonController extends Controller
             }
             if(array_key_exists('starts_at',$d) && strtotime((string)$d['starts_at']) !== strtotime((string)$lesson->starts_at)) return response()->json(['success'=>false,'message'=>'لا يمكن تغيير تاريخ بداية حصة مكتملة لأنه يؤثر على عداد الحصص والاشتراك.'],422);
         }
-        $e=array_merge(['type'=>$lesson->type,'teacher_id'=>$lesson->teacher_id,'group_id'=>$lesson->group_id,'student_id'=>$lesson->student_id,'subject'=>$lesson->subject],$d); if($e['type']==='group')$e['student_id']=null;else$e['group_id']=null; $this->relations($e);
+        $e=array_merge(['type'=>$lesson->type,'teacher_id'=>$lesson->teacher_id,'group_id'=>$lesson->group_id,'student_id'=>$lesson->student_id,'subject'=>$lesson->subject,'is_trial'=>(bool)$lesson->is_trial],$d); if($e['type']==='group')$e['student_id']=null;else$e['group_id']=null; $this->relations($e);
         if(strtotime($d['ends_at']??$lesson->ends_at)<=strtotime($d['starts_at']??$lesson->starts_at)) return response()->json(['success'=>false,'message'=>'نهاية الحصة يجب أن تكون بعد البداية.'],422);
         if($e['type']==='group')$d['student_id']=null;else$d['group_id']=null;
         if(isset($d['teacher_rate']))$d['teacher_due']=$d['teacher_rate']; if(isset($d['supervisor_rate']))$d['supervisor_due']=$d['supervisor_rate'];
