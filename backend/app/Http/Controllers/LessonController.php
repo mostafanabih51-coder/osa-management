@@ -118,7 +118,7 @@ class LessonController extends Controller
             if($td){$td->teacher_id=$lesson->teacher_id;if((float)$td->paid_amount===0&&array_key_exists('teacher_rate',$d))$td->amount=$lesson->teacher_due;$td->status=(float)$td->paid_amount>=(float)$td->amount?'paid':'unpaid';$td->save();}
             if($lesson->supervisor_id){if(!$sd && $lesson->status==='completed')SupervisorDue::firstOrCreate(['lesson_id'=>$lesson->id],['supervisor_id'=>$lesson->supervisor_id,'amount'=>$lesson->supervisor_due,'paid_amount'=>0,'status'=>'unpaid']);elseif($sd && (float)$sd->paid_amount===0){$sd->supervisor_id=$lesson->supervisor_id;if(array_key_exists('supervisor_rate',$d))$sd->amount=$lesson->supervisor_due;$sd->save();}}elseif($sd && (float)$sd->paid_amount===0){$sd->delete();}
             $lesson->refresh();
-            if($transitionedToCompleted && $lesson->status==='completed') {
+            if($transitionedToCompleted && $lesson->status==='completed' && !$lesson->is_trial) {
                 $month=$lesson->starts_at?->format('Y-m');
                 if($lesson->type==='private' && $lesson->student_id) $this->countPlanLesson((int)$lesson->student_id,(string)$lesson->subject,false,$month);
                 if($lesson->type==='group') {
