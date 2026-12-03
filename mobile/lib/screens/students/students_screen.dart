@@ -14,6 +14,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
   List<String> subjects = [];
   List<dynamic> teachers = [];
   List<dynamic> supervisors = [];
+  String? teacherLoadError;
   bool loading = true;
   String? loadError;
 
@@ -68,11 +69,20 @@ class _StudentsScreenState extends State<StudentsScreen> {
     } catch (e) {
       firstError ??= e;
     }
-    try { teachers = list(await ApiService.get('teachers')); } catch (e) { firstError ??= e; }
+    List<dynamic> loadedTeachers = [];
+    String? loadedTeacherError;
+    try {
+      loadedTeachers = list(await ApiService.get('teachers'));
+    } catch (e) {
+      loadedTeacherError = '$e'.replaceFirst('Exception: ', '');
+      firstError ??= e;
+    }
     try { supervisors = list(await ApiService.get('supervisors')); } catch (e) { firstError ??= e; }
     if (subjects.isEmpty) subjects = List<String>.from(fallbackSubjects);
     if (!mounted) return;
     setState(() {
+      teachers = loadedTeachers;
+      teacherLoadError = loadedTeacherError;
       loading = false;
       loadError = students.isEmpty && firstError != null
           ? '$firstError'.replaceFirst('Exception: ', '')
@@ -174,7 +184,9 @@ class _StudentsScreenState extends State<StudentsScreen> {
                           const Divider(height: 24),
                           const Text('تحديد مدرس لكل مادة', style: TextStyle(fontWeight: FontWeight.bold)),
                           const SizedBox(height: 8),
-                          if (teachers.isEmpty)
+                          if (teacherLoadError != null)
+                            Text('تعذر تحميل قائمة المدرسين. تأكد من أن حسابك لديه صلاحية عرض المدرسين (view_teachers)، ثم أعد المحاولة.\n$teacherLoadError')
+                          else if (teachers.isEmpty)
                             const Text('لا يوجد مدرسون متاحون. أضف المدرسين أولًا قبل تسجيل الطالب بمواده.'),
                           ...selected.map((subject) {
                             final selectedTeacher = teachers.any((item) => id(item) == selectedTeacherBySubject[subject])
@@ -241,6 +253,13 @@ class _StudentsScreenState extends State<StudentsScreen> {
                 FilledButton(
                   onPressed: () {
                     if (!key.currentState!.validate()) return;
+                    if (existing == null && selected.isNotEmpty &&
+                        (teacherLoadError != null || teachers.isEmpty)) {
+                      msg(teacherLoadError != null
+                          ? 'تعذر تحميل المدرسين. راجع صلاحية view_teachers ثم أعد المحاولة.'
+                          : 'لا يوجد مدرسون متاحون. أضف المدرسين أولًا.');
+                      return;
+                    }
                     if (existing == null) {
                       for (final subject in selected) {
                         final teacherId = selectedTeacherBySubject[subject];
