@@ -35,9 +35,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
 
   Future<void> load() async {
     if (mounted) {
-      setState(() {
-        if (!hasLoaded) loading = true;
-      });
+      setState(() => loading = true);
     }
 
     // Keep the last successful values while refreshing. Each endpoint is
