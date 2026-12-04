@@ -1,0 +1,47 @@
+name: Backend Assignment Regression
+
+on:
+  push:
+    branches:
+      - fix/verified-student-teacher-assignments
+  pull_request:
+    branches:
+      - main
+      - master
+      - design/color-balance-glass-2026-11\n      - fix/student-teacher-assignment-on-create
+  workflow_dispatch:
+
+jobs:
+  assignment-regression:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_sqlite
+          tools: composer
+          coverage: none
+
+      - name: Install backend dependencies
+        run: composer install --no-dev --prefer-dist --no-interaction --no-progress --optimize-autoloader
+
+      - name: Validate PHP syntax
+        run: |
+          set -euo pipefail
+          find app bootstrap config database routes tests -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Run isolated assignment persistence regression
+        run: php tests/assignment_persistence.php
+
+      - name: Validate API routes
+        run: |
+          cp .env.example .env
+          php artisan key:generate --force
+          php artisan route:list --path=api >/dev/null
