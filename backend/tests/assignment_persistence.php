@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controllers\ApiController;
 use App\Http\Controllers\TeacherAssignmentController;
 use App\Models\Student;
+use App\Models\Teacher;
 use App\Models\TeacherStudentSubject;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Database\Schema\Blueprint;
