@@ -28,6 +28,7 @@ putenv('CACHE_STORE=array');
 putenv('SESSION_DRIVER=array');
 putenv('QUEUE_CONNECTION=sync');
 
+require __DIR__ . '/../vendor/autoload.php';
 $app = require __DIR__ . '/../bootstrap/app.php';
 $app->make(Kernel::class)->bootstrap();
 config([
