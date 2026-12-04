@@ -135,7 +135,7 @@ class _TeachersScreenState extends State<TeachersScreen> {
     }
   }
 
-  Future<void> assign(dynamic teacher) async {
+  Future<void> assign(dynamic teacher, {bool reopenDetails = false}) async {
     if (students.isEmpty) {
       msg('لا يوجد طلاب محملون. افتح الطلاب وتأكد من اتصال التطبيق ثم أعد المحاولة.');
       return;
@@ -253,6 +253,9 @@ class _TeachersScreenState extends State<TeachersScreen> {
           throw StateError('لم يتم تأكيد حفظ ربط الطالب بالمدرس والمادة والسعر. لم نعرض العملية كنجاح.');
         }
         await load();
+        if (reopenDetails && mounted) {
+          await details(id(teacher));
+        }
         msg('تم حفظ الربط والتحقق من وجوده في بيانات المدرس.');
       } catch (e) { msg(e); }
     }
@@ -283,7 +286,7 @@ class _TeachersScreenState extends State<TeachersScreen> {
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text('التخصص: ${teacher['specialization'] ?? '-'}'),
                 Text('المستحق: ${data['due'] ?? 0} • المدفوع: ${data['paid'] ?? 0} • المتبقي: ${data['remaining'] ?? 0}'),
-                FilledButton.icon(onPressed: () { Navigator.pop(d); assign(teacher); }, icon: const Icon(Icons.link, color: AppColors.yellow), label: const Text('ربط طالب / مادة / سعر')),
+                FilledButton.icon(onPressed: () { Navigator.pop(d); assign(teacher, reopenDetails: true); }, icon: const Icon(Icons.link, color: AppColors.yellow), label: const Text('ربط طالب / مادة / سعر')),
                 const Divider(),
                 Text('الطلاب المرتبطون (${linked.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (linked.isEmpty) const Text('لا يوجد طلاب مرتبطون بهذا المدرس.'),
