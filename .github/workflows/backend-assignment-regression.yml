@@ -8,7 +8,7 @@ on:
     branches:
       - main
       - master
-      - design/color-balance-glass-2026-11
+      - design/color-balance-glass-2026-11\n      - fix/student-teacher-assignment-on-create
   workflow_dispatch:
 
 jobs:
