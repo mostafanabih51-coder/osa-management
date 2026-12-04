@@ -221,14 +221,39 @@ class _TeachersScreenState extends State<TeachersScreen> {
 
     if (ok == true) {
       try {
+        final expectedPrice = double.parse(grossPrice.text);
+        final expectedPercentage = double.tryParse(percentage.text) ?? 0;
         await ApiService.post('teacher-assignments', {
           'teacher_id': id(teacher), 'student_id': studentId, 'subject': subject,
-          'lesson_price': double.parse(grossPrice.text),
-          'academy_percentage': double.tryParse(percentage.text) ?? 0,
+          'lesson_price': expectedPrice,
+          'academy_percentage': expectedPercentage,
           'supervisor_id': supervisorId, 'status': 'active',
         });
+
+        // A successful HTTP response is not enough: confirm the relationship
+        // by reading the teacher details endpoint again before showing success.
+        final persistedResponse = await ApiService.get('teachers/${id(teacher)}');
+        final persistedData = persistedResponse['data'] is Map
+            ? persistedResponse['data'] as Map
+            : persistedResponse;
+        final persistedAssignments = list(persistedData['assignments']);
+        final verified = persistedAssignments.any((assignment) {
+          if (assignment is! Map || assignment['status'] != 'active') return false;
+          final actualTeacher = int.tryParse('${assignment['teacher_id']}') ?? 0;
+          final actualStudent = int.tryParse('${assignment['student_id']}') ?? 0;
+          final actualPrice = double.tryParse('${assignment['lesson_price'] ?? ''}') ?? -1;
+          final actualPercentage = double.tryParse('${assignment['academy_percentage'] ?? ''}') ?? -1;
+          return actualTeacher == id(teacher) &&
+              actualStudent == studentId &&
+              '${assignment['subject'] ?? ''}' == subject &&
+              (actualPrice - expectedPrice).abs() < 0.01 &&
+              (actualPercentage - expectedPercentage).abs() < 0.01;
+        });
+        if (!verified) {
+          throw StateError('لم يتم تأكيد حفظ ربط الطالب بالمدرس والمادة والسعر. لم نعرض العملية كنجاح.');
+        }
         await load();
-        msg('تم ربط الطالب بالمدرس والمادة والسعر.');
+        msg('تم حفظ الربط والتحقق من وجوده في بيانات المدرس.');
       } catch (e) { msg(e); }
     }
     grossPrice.dispose();
