@@ -12,6 +12,8 @@ class _FinanceScreenState extends State<FinanceScreen> {
   Map<String, dynamic> summary = {};
   List<dynamic> teachers = [], supervisors = [], withdrawals = [], teacherDues = [], supervisorDues = [], bonuses = [], settings = [];
   bool loading = true;
+  bool hasLoaded = false;
+  List<String> loadErrors = [];
 
   List<dynamic> list(dynamic x) {
     if (x is List) return List<dynamic>.from(x);
@@ -32,27 +34,76 @@ class _FinanceScreenState extends State<FinanceScreen> {
   }
 
   Future<void> load() async {
-    if (mounted) setState(() => loading = true);
-    Object? err;
-    Future<void> one(String ep, void Function(dynamic) save) async {
+    if (mounted) {
+      setState(() {
+        if (!hasLoaded) loading = true;
+      });
+    }
+
+    // Keep the last successful values while refreshing. Each endpoint is
+    // independent, so one failed request must not block the other sections.
+    var nextSummary = Map<String, dynamic>.from(summary);
+    var nextTeachers = List<dynamic>.from(teachers);
+    var nextSupervisors = List<dynamic>.from(supervisors);
+    var nextWithdrawals = List<dynamic>.from(withdrawals);
+    var nextTeacherDues = List<dynamic>.from(teacherDues);
+    var nextSupervisorDues = List<dynamic>.from(supervisorDues);
+    var nextBonuses = List<dynamic>.from(bonuses);
+    var nextSettings = List<dynamic>.from(settings);
+    final failures = <String>[];
+
+    Future<void> request(
+      String label,
+      String endpoint,
+      void Function(dynamic response) save,
+    ) async {
       try {
-        save(await ApiService.get(ep));
-      } catch (e) {
-        err ??= e;
+        save(await ApiService.get(endpoint));
+      } catch (error) {
+        failures.add('$label: ${error.toString().replaceFirst('Exception: ', '')}');
       }
     }
-    await one('finance/summary', (r) => summary = Map<String, dynamic>.from(r is Map && r['data'] is Map ? r['data'] : r));
-    await one('teachers', (r) => teachers = list(r));
-    await one('supervisors', (r) => supervisors = list(r));
-    await one('finance/withdrawals', (r) => withdrawals = list(r));
-    await one('finance/teacher-dues', (r) => teacherDues = list(r));
-    await one('finance/supervisor-dues', (r) => supervisorDues = list(r));
-    await one('finance/bonuses', (r) => bonuses = list(r));
-    await one('finance/withdrawal-settings', (r) => settings = list(r));
-    if (mounted) {
-      setState(() => loading = false);
-      if (err != null && summary.isEmpty) msg(err!);
-    }
+
+    await Future.wait([
+      request('ملخص المالية', 'finance/summary', (response) {
+        final payload = response is Map && response['data'] is Map
+            ? response['data']
+            : response;
+        if (payload is! Map) {
+          throw const FormatException('استجابة ملخص المالية غير صالحة');
+        }
+        nextSummary = Map<String, dynamic>.from(payload);
+      }),
+      request('قائمة المدرسين', 'teachers',
+          (response) => nextTeachers = list(response)),
+      request('قائمة المشرفين', 'supervisors',
+          (response) => nextSupervisors = list(response)),
+      request('طلبات السحب', 'finance/withdrawals',
+          (response) => nextWithdrawals = list(response)),
+      request('مستحقات المدرسين', 'finance/teacher-dues',
+          (response) => nextTeacherDues = list(response)),
+      request('مستحقات المشرفين', 'finance/supervisor-dues',
+          (response) => nextSupervisorDues = list(response)),
+      request('المكافآت', 'finance/bonuses',
+          (response) => nextBonuses = list(response)),
+      request('إعدادات السحب', 'finance/withdrawal-settings',
+          (response) => nextSettings = list(response)),
+    ]);
+
+    if (!mounted) return;
+    setState(() {
+      summary = nextSummary;
+      teachers = nextTeachers;
+      supervisors = nextSupervisors;
+      withdrawals = nextWithdrawals;
+      teacherDues = nextTeacherDues;
+      supervisorDues = nextSupervisorDues;
+      bonuses = nextBonuses;
+      settings = nextSettings;
+      loadErrors = failures;
+      loading = false;
+      hasLoaded = true;
+    });
   }
 
   Future<void> pay(String type, dynamic due) async {
@@ -168,6 +219,38 @@ class _FinanceScreenState extends State<FinanceScreen> {
   @override
   Widget build(BuildContext context) {
     final children = <Widget>[
+      if (loading) const LinearProgressIndicator(),
+      if (loadErrors.isNotEmpty)
+        Container(
+          margin: const EdgeInsets.only(bottom: 14),
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.errorContainer,
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'تعذر تحميل بعض بيانات المالية',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 6),
+              ...loadErrors.map((error) => Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(error),
+                  )),
+              Align(
+                alignment: AlignmentDirectional.centerEnd,
+                child: TextButton.icon(
+                  onPressed: loading ? null : load,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('إعادة المحاولة'),
+                ),
+              ),
+            ],
+          ),
+        ),
       sum('مستحقات المدرسين', summary['teacher_due'], summary['teacher_paid'], summary['teacher_remaining']),
       sum('مستحقات المشرفين', summary['supervisor_due'], summary['supervisor_paid'], summary['supervisor_remaining']),
       const SizedBox(height: 12),
@@ -197,7 +280,15 @@ class _FinanceScreenState extends State<FinanceScreen> {
         icon: const Icon(Icons.add),
         label: const Text('إضافة'),
       ),
-      body: loading ? const Center(child: CircularProgressIndicator()) : RefreshIndicator(onRefresh: load, child: ListView(padding: const EdgeInsets.all(16), children: children)),
+      body: loading && !hasLoaded
+          ? const Center(child: CircularProgressIndicator())
+          : RefreshIndicator(
+              onRefresh: load,
+              child: ListView(
+                padding: const EdgeInsets.all(16),
+                children: children,
+              ),
+            ),
     );
   }
 }
