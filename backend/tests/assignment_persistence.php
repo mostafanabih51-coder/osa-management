@@ -95,6 +95,7 @@ Schema::create('groups', function (Blueprint $table) {
 Schema::create('group_students', function (Blueprint $table) {
     $table->unsignedBigInteger('group_id');
     $table->unsignedBigInteger('student_id');
+    $table->timestamps();
 });
 Schema::create('lessons', function (Blueprint $table) {
     $table->id();
