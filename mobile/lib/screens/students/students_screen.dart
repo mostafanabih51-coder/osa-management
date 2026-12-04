@@ -106,6 +106,16 @@ class _StudentsScreenState extends State<StudentsScreen> {
     final lessonPriceBySubject = <String, String>{};
     final academyPercentageBySubject = <String, String>{};
     final supervisorBySubject = <String, int?>{};
+    for (final assignment in list(existing?['teacher_assignments'])) {
+      if (assignment is! Map || assignment['status'] != 'active') continue;
+      final subject = '${assignment['subject'] ?? ''}';
+      if (subject.isEmpty) continue;
+      selectedTeacherBySubject[subject] = int.tryParse('${assignment['teacher_id']}');
+      lessonPriceBySubject[subject] = '${assignment['lesson_price'] ?? ''}';
+      academyPercentageBySubject[subject] = '${assignment['academy_percentage'] ?? '0'}';
+      supervisorBySubject[subject] = assignment['supervisor_id'] == null
+          ? null : int.tryParse('${assignment['supervisor_id']}');
+    }
     final key = GlobalKey<FormState>();
 
     final ok = await showDialog<bool>(
@@ -180,7 +190,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
                             },
                           ),
                         ),
-                        if (existing == null && selected.isNotEmpty) ...[
+                        if (selected.isNotEmpty) ...[
                           const Divider(height: 24),
                           const Text('تحديد مدرس لكل مادة', style: TextStyle(fontWeight: FontWeight.bold)),
                           const SizedBox(height: 8),
@@ -253,17 +263,15 @@ class _StudentsScreenState extends State<StudentsScreen> {
                 FilledButton(
                   onPressed: () {
                     if (!key.currentState!.validate()) return;
-                    if (existing == null) {
-                      for (final subject in selected) {
-                        final teacherId = selectedTeacherBySubject[subject];
-                        if (teacherId == null) continue;
-                        final price = double.tryParse(lessonPriceBySubject[subject] ?? '');
-                        final percentage = double.tryParse(academyPercentageBySubject[subject] ?? '0');
-                        if (price == null || price < 0 ||
-                            percentage == null || percentage < 0 || percentage > 99.99) {
-                          msg('أدخل سعر الحصة ونسبة أكاديمية صحيحة لمادة: $subject، أو اترك المدرس دون تحديد الآن.');
-                          return;
-                        }
+                    for (final subject in selected) {
+                      final teacherId = selectedTeacherBySubject[subject];
+                      if (teacherId == null) continue;
+                      final price = double.tryParse(lessonPriceBySubject[subject] ?? '');
+                      final percentage = double.tryParse(academyPercentageBySubject[subject] ?? '0');
+                      if (price == null || price < 0 ||
+                          percentage == null || percentage < 0 || percentage > 99.99) {
+                        msg('أدخل سعر الحصة ونسبة أكاديمية صحيحة لمادة: $subject، أو اترك المدرس دون تحديد الآن.');
+                        return;
                       }
                     }
                     Navigator.pop(dialogContext, true);
@@ -297,14 +305,46 @@ class _StudentsScreenState extends State<StudentsScreen> {
           'status': 'active',
           'allow_lessons_with_debt': allowLessonsWithDebt,
           'subjects': selected.toList(),
-          if (existing == null && assignments.isNotEmpty) 'assignments': assignments,
+          'assignments': assignments,
         };
+        int studentId;
         if (existing == null) {
-          await ApiService.post('students', body);
+          final created = await ApiService.post('students', body);
+          final createdData = created['data'] is Map ? created['data'] : <String, dynamic>{};
+          studentId = id(createdData);
+          if (studentId <= 0) {
+            throw StateError('تم إرسال بيانات الطالب لكن الخادم لم يُرجع رقمًا صالحًا للتحقق من الحفظ.');
+          }
         } else {
-          await ApiService.put('students/${id(existing)}', body);
+          studentId = id(existing);
+          await ApiService.put('students/$studentId', body);
+        }
+
+        final persistedResponse = await ApiService.get('students/$studentId');
+        final persistedData = persistedResponse['data'] is Map
+            ? persistedResponse['data'] as Map
+            : <String, dynamic>{};
+        final persistedAssignments = list(persistedData['teacher_assignments']);
+        for (final expected in assignments) {
+          final expectedTeacher = int.tryParse('${expected['teacher_id']}') ?? 0;
+          final expectedPrice = double.tryParse('${expected['lesson_price'].toString()}') ?? -1;
+          final expectedPercentage = double.tryParse('${expected['academy_percentage'].toString()}') ?? -1;
+          final found = persistedAssignments.any((actual) {
+            if (actual is! Map || actual['status'] != 'active') return false;
+            final actualTeacher = int.tryParse('${actual['teacher_id']}') ?? 0;
+            final actualPrice = double.tryParse('${actual['lesson_price'] ?? ''}') ?? -2;
+            final actualPercentage = double.tryParse('${actual['academy_percentage'] ?? ''}') ?? -2;
+            return actualTeacher == expectedTeacher &&
+                '${actual['subject'] ?? ''}' == expected['subject'] &&
+                (actualPrice - expectedPrice).abs() < 0.01 &&
+                (actualPercentage - expectedPercentage).abs() < 0.01;
+          });
+          if (!found) {
+            throw StateError('لم يتم تأكيد حفظ ربط المدرس بمادة ${expected['subject']} والسعر. لم نعرض العملية كنجاح.');
+          }
         }
         await load();
+        if (mounted) msg('تم حفظ بيانات الطالب والتحقق من الإسنادات المحفوظة.');
       } catch (e) {
         msg(e);
       }
