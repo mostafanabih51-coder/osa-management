@@ -263,17 +263,15 @@ class _StudentsScreenState extends State<StudentsScreen> {
                 FilledButton(
                   onPressed: () {
                     if (!key.currentState!.validate()) return;
-                    if (existing == null) {
-                      for (final subject in selected) {
-                        final teacherId = selectedTeacherBySubject[subject];
-                        if (teacherId == null) continue;
-                        final price = double.tryParse(lessonPriceBySubject[subject] ?? '');
-                        final percentage = double.tryParse(academyPercentageBySubject[subject] ?? '0');
-                        if (price == null || price < 0 ||
-                            percentage == null || percentage < 0 || percentage > 99.99) {
-                          msg('أدخل سعر الحصة ونسبة أكاديمية صحيحة لمادة: $subject، أو اترك المدرس دون تحديد الآن.');
-                          return;
-                        }
+                    for (final subject in selected) {
+                      final teacherId = selectedTeacherBySubject[subject];
+                      if (teacherId == null) continue;
+                      final price = double.tryParse(lessonPriceBySubject[subject] ?? '');
+                      final percentage = double.tryParse(academyPercentageBySubject[subject] ?? '0');
+                      if (price == null || price < 0 ||
+                          percentage == null || percentage < 0 || percentage > 99.99) {
+                        msg('أدخل سعر الحصة ونسبة أكاديمية صحيحة لمادة: $subject، أو اترك المدرس دون تحديد الآن.');
+                        return;
                       }
                     }
                     Navigator.pop(dialogContext, true);
