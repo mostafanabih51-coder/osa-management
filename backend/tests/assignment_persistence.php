@@ -141,9 +141,11 @@ expect((float) $mathAssignment->lesson_price === 200.0, 'Student lesson price wa
 expect((float) $mathAssignment->teacher_rate === 160.0, 'Teacher net rate was not calculated correctly.');
 
 $student = Student::findOrFail($studentId);
-$api->show($student);
-$loaded = $student->fresh()->load('teacherAssignments');
-expect($loaded->teacherAssignments->where('status', 'active')->count() === 2, 'Student read-back did not expose both active assignments.');
+$showResponse = $api->show($student);
+$showData = $showResponse->getData(true)['data'] ?? [];
+$showAssignments = $showData['teacher_assignments'] ?? [];
+expect(count(array_filter($showAssignments, fn ($assignment) => ($assignment['status'] ?? null) === 'active')) === 2, 'Student read-back endpoint did not expose both active assignments.');
+expect($student->teachers()->count() === 2, 'Student teachers relationship did not return both active teachers.');
 
 $updateResponse = $api->update(Request::create('/api/students/' . $studentId, 'PUT', [
     'name' => 'Assignment Test Student Updated',
@@ -167,6 +169,8 @@ $directResponse = app(TeacherAssignmentController::class)->store(Request::create
 expect($directResponse->getStatusCode() === 201, 'Direct teacher assignment endpoint did not return 201.');
 expect(TeacherStudentSubject::where('student_id', $studentId)->where('subject', 'Math')->where('teacher_id', $teacherA)->where('status', 'active')->exists(), 'Direct teacher assignment was not persisted.');
 expect(TeacherStudentSubject::where('student_id', $studentId)->where('subject', 'Math')->where('teacher_id', $teacherC)->where('status', 'inactive')->exists(), 'Previous active teacher was not retained as inactive.');
+expect(Teacher::findOrFail($teacherA)->students()->where('students.id', $studentId)->exists(), 'Teacher active-students relationship did not expose the current assignment.');
+expect(!Teacher::findOrFail($teacherC)->students()->where('students.id', $studentId)->exists(), 'Teacher active-students relationship still exposes the replaced inactive assignment.');
 
 $emptyAssignmentsResponse = $api->update(Request::create('/api/students/' . $studentId, 'PUT', [
     'assignments' => [],
