@@ -12,7 +12,6 @@ class _FinanceScreenState extends State<FinanceScreen> {
   Map<String, dynamic> summary = {};
   List<dynamic> teachers = [], supervisors = [], withdrawals = [], teacherDues = [], supervisorDues = [], bonuses = [], settings = [];
   bool loading = true;
-  final GlobalKey _teacherDuesKey = GlobalKey();
   bool hasLoaded = false;
   List<String> loadErrors = [];
 
@@ -103,6 +102,30 @@ class _FinanceScreenState extends State<FinanceScreen> {
       loading = false;
       hasLoaded = true;
     });
+  }
+
+  Future<void> showTeacherDues() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        minChildSize: 0.4,
+        maxChildSize: 0.95,
+        builder: (context, controller) => ListView(
+          controller: controller,
+          padding: const EdgeInsets.all(16),
+          children: [
+            const Text('مستحقات المدرسين', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 12),
+            if (teacherDues.isEmpty)
+              const Padding(padding: EdgeInsets.all(20), child: Text('لا توجد مستحقات مسجلة للمدرسين.')),
+            ...teacherDues.map((d) => due('مدرس', d, 'teacher')),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> pay(String type, dynamic due) async {
@@ -250,10 +273,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
             ],
           ),
         ),
-      sum('مستحقات المدرسين', summary['teacher_due'], summary['teacher_paid'], summary['teacher_remaining'], onTap: () { final target = _teacherDuesKey.currentContext; if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 350), curve: Curves.easeInOut); }),
+      sum('مستحقات المدرسين', summary['teacher_due'], summary['teacher_paid'], summary['teacher_remaining'], onTap: showTeacherDues),
       sum('مستحقات المشرفين', summary['supervisor_due'], summary['supervisor_paid'], summary['supervisor_remaining']),
       const SizedBox(height: 12),
-      Padding(key: _teacherDuesKey, padding: EdgeInsets.zero, child: const Text('مستحقات المدرسين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+      const Text('مستحقات المدرسين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
       ...teacherDues.map((d) => due('مدرس', d, 'teacher')),
       const SizedBox(height: 12),
       const Text('مستحقات المشرفين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
