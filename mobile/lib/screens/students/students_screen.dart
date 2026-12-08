@@ -342,6 +342,23 @@ class _StudentsScreenState extends State<StudentsScreen> {
           if (!found) {
             throw StateError('لم يتم تأكيد حفظ ربط المدرس بمادة ${expected['subject']} والسعر. لم نعرض العملية كنجاح.');
           }
+
+          // Verify against the exact students collection shown on teacher details.
+          final teacherResponse = await ApiService.get('teachers/$expectedTeacher');
+          final teacherData = teacherResponse['data'] is Map
+              ? teacherResponse['data'] as Map
+              : teacherResponse;
+          final visibleStudents = list(teacherData['students']);
+          final visibleInTeacherPage = visibleStudents.any((student) {
+            if (student is! Map || id(student) != studentId) return false;
+            final pivot = student['pivot'];
+            return pivot is Map &&
+                '${pivot['subject'] ?? ''}' == expected['subject'] &&
+                ((double.tryParse('${pivot['lesson_price'] ?? ''}') ?? -1) - expectedPrice).abs() < 0.01;
+          });
+          if (!visibleInTeacherPage) {
+            throw StateError('تم حفظ سجل الإسناد، لكن الطالب لم يظهر في قائمة طلاب المدرس. لم نعرض الربط كعملية مكتملة.');
+          }
         }
         await load();
         if (mounted) msg('تم حفظ بيانات الطالب والتحقق من الإسنادات المحفوظة.');
