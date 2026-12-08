@@ -252,11 +252,23 @@ class _TeachersScreenState extends State<TeachersScreen> {
         if (!verified) {
           throw StateError('لم يتم تأكيد حفظ ربط الطالب بالمدرس والمادة والسعر. لم نعرض العملية كنجاح.');
         }
+        // Confirm the student is also present in the teacher's visible list.
+        final visibleStudents = list(persistedData['students']);
+        final visibleInTeacherPage = visibleStudents.any((student) {
+          if (student is! Map || int.tryParse('${student['id']}') != studentId) return false;
+          final pivot = student['pivot'];
+          return pivot is Map &&
+              '${pivot['subject'] ?? ''}' == subject &&
+              ((double.tryParse('${pivot['lesson_price'] ?? ''}') ?? -1) - expectedPrice).abs() < 0.01;
+        });
+        if (!visibleInTeacherPage) {
+          throw StateError('سجل الإسناد محفوظ، لكن الطالب غير ظاهر في قائمة طلاب المدرس. لم نعرض الربط كعملية مكتملة.');
+        }
         await load();
         if (reopenDetails && mounted) {
           await details(id(teacher));
         }
-        msg('تم حفظ الربط والتحقق من وجوده في بيانات المدرس.');
+        msg('تم حفظ الربط والتحقق من ظهور الطالب في قائمة المدرس.');
       } catch (e) { msg(e); }
     }
     grossPrice.dispose();
