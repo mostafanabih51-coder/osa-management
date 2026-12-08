@@ -12,6 +12,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
   Map<String, dynamic> summary = {};
   List<dynamic> teachers = [], supervisors = [], withdrawals = [], teacherDues = [], supervisorDues = [], bonuses = [], settings = [];
   bool loading = true;
+  final GlobalKey _teacherDuesKey = GlobalKey();
   bool hasLoaded = false;
   List<String> loadErrors = [];
 
@@ -205,7 +206,7 @@ class _FinanceScreenState extends State<FinanceScreen> {
     min.dispose();
   }
 
-  Widget sum(String t, dynamic d, dynamic p, dynamic r) => GlassSurface(padding: EdgeInsets.zero, radius: 20, blur: 12,child: ListTile(title: Text(t), subtitle: Text('إجمالي: ${d ?? 0} • مدفوع: ${p ?? 0} • متبقي: ${r ?? 0}')));
+  Widget sum(String t, dynamic d, dynamic p, dynamic r, {VoidCallback? onTap}) => GlassSurface(padding: EdgeInsets.zero, radius: 20, blur: 12,child: ListTile(onTap: onTap, title: Text(t), subtitle: Text('إجمالي: ${d ?? 0} • مدفوع: ${p ?? 0} • متبقي: ${r ?? 0}'), trailing: onTap == null ? null : const Icon(Icons.arrow_downward_rounded)));
 
   Widget due(String label, dynamic d, String type) {
     final person = type == 'teacher' ? d['teacher'] : d['supervisor'];
@@ -249,10 +250,10 @@ class _FinanceScreenState extends State<FinanceScreen> {
             ],
           ),
         ),
-      sum('مستحقات المدرسين', summary['teacher_due'], summary['teacher_paid'], summary['teacher_remaining']),
+      sum('مستحقات المدرسين', summary['teacher_due'], summary['teacher_paid'], summary['teacher_remaining'], onTap: () { final target = _teacherDuesKey.currentContext; if (target != null) Scrollable.ensureVisible(target, duration: const Duration(milliseconds: 350), curve: Curves.easeInOut); }),
       sum('مستحقات المشرفين', summary['supervisor_due'], summary['supervisor_paid'], summary['supervisor_remaining']),
       const SizedBox(height: 12),
-      const Text('مستحقات المدرسين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+      Padding(key: _teacherDuesKey, padding: EdgeInsets.zero, child: const Text('مستحقات المدرسين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
       ...teacherDues.map((d) => due('مدرس', d, 'teacher')),
       const SizedBox(height: 12),
       const Text('مستحقات المشرفين', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
