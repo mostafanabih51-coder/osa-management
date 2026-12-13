@@ -72,6 +72,7 @@ Schema::create('student_subjects', function (Blueprint $table) {
     $table->id();
     $table->unsignedBigInteger('student_id');
     $table->string('subject', 150);
+    $table->string('status', 20)->default('active');
     $table->timestamps();
     $table->unique(['student_id', 'subject']);
 });
@@ -180,6 +181,13 @@ $emptyAssignmentsResponse = $api->update(Request::create('/api/students/' . $stu
 ]), $student);
 expect($emptyAssignmentsResponse->getStatusCode() === 200, 'Empty assignment reconciliation did not return 200.');
 expect(TeacherStudentSubject::where('student_id', $studentId)->where('status', 'active')->count() === 0, 'Removed assignments were not marked inactive.');
+$subjectArchiveResponse = $api->update(Request::create('/api/students/' . $studentId, 'PUT', ['subjects' => []]), $student);
+expect($subjectArchiveResponse->getStatusCode() === 200, 'Student subject archival update did not return 200.');
+expect(DB::table('student_subjects')->where('student_id', $studentId)->where('subject', 'Math')->where('status', 'inactive')->exists(), 'Removed Math subject was deleted instead of archived.');
+expect(DB::table('student_subjects')->where('student_id', $studentId)->where('subject', 'English')->where('status', 'inactive')->exists(), 'Removed English subject was deleted instead of archived.');
+$api->destroy($student);
+expect(Student::whereKey($studentId)->where('status', 'inactive')->exists(), 'Student archive physically deleted the student.');
+expect(DB::table('student_subjects')->where('student_id', $studentId)->count() === 2, 'Student archive removed subject history.');
 
 $invalidResponse = $api->store(Request::create('/api/students', 'POST', [
     'name' => 'Invalid Assignment Student',
@@ -190,4 +198,4 @@ $invalidResponse = $api->store(Request::create('/api/students', 'POST', [
 ]));
 expect($invalidResponse->getStatusCode() === 422, 'Assignment for a subject not registered to the student was not rejected.');
 
-echo "PASS: student create, assignment persistence, read-back, update/reassignment, direct teacher assignment, history retention, clear, and validation.\n";
+echo "PASS: assignment persistence, read-back, reassignment history, subject archival, student archival, and validation.\n";
