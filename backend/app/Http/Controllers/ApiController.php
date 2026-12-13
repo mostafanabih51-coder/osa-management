@@ -83,26 +83,112 @@ class ApiController extends Controller
         return Student::with(['subjects','teachers','groups.supervisor','teacherAssignments.supervisor'])->latest()->paginate(25);
     }
 
+    private function syncStudentAssignments(Student $student, array $assignments): void
+    {
+        $desiredBySubject = [];
+
+        foreach ($assignments as $assignment) {
+            $subject = trim($assignment['subject']);
+            $teacherId = (int) $assignment['teacher_id'];
+            $desiredBySubject[$subject] = $teacherId;
+
+            $existing = TeacherStudentSubject::where('student_id', $student->id)
+                ->where('teacher_id', $teacherId)
+                ->where('subject', $subject)
+                ->lockForUpdate()
+                ->first();
+
+            TeacherStudentSubject::where('student_id', $student->id)
+                ->where('subject', $subject)
+                ->where('status', 'active')
+                ->where('teacher_id', '!=', $teacherId)
+                ->update(['status' => 'inactive']);
+
+            $gross = round((float) $assignment['lesson_price'], 2);
+            $percentage = (float) $assignment['academy_percentage'];
+            $attributes = [
+                'lesson_price' => $gross,
+                'teacher_rate' => round($gross * (1 - $percentage / 100), 2),
+                'academy_percentage' => $percentage,
+                'supervisor_id' => $assignment['supervisor_id'] ?? null,
+                'status' => 'active',
+            ];
+
+            if ($existing) {
+                $existing->update($attributes);
+            } else {
+                TeacherStudentSubject::create(array_merge($attributes, [
+                    'teacher_id' => $teacherId,
+                    'student_id' => $student->id,
+                    'subject' => $subject,
+                ]));
+            }
+        }
+
+        // Keep history, but never leave an assignment active when it was removed
+        // or replaced in the student's submitted assignment list.
+        TeacherStudentSubject::where('student_id', $student->id)
+            ->where('status', 'active')
+            ->get()
+            ->each(function (TeacherStudentSubject $assignment) use ($desiredBySubject) {
+                if (($desiredBySubject[$assignment->subject] ?? null) !== (int) $assignment->teacher_id) {
+                    $assignment->update(['status' => 'inactive']);
+                }
+            });
+    }
+
     public function store(Request $request)
     {
         $data = $request->validate([
             'name'=>'required','phone'=>'nullable','parent_name'=>'nullable','parent_phone'=>'nullable','email'=>'nullable|email','grade'=>'nullable','curriculum'=>'nullable','status'=>'nullable','allow_lessons_with_debt'=>'nullable|boolean','notes'=>'nullable',
             'subjects'=>'nullable|array','subjects.*'=>'required|string|max:150',
+            'assignments'=>'sometimes|array',
+            'assignments.*.teacher_id'=>'required|exists:teachers,id',
+            'assignments.*.subject'=>'required|string|max:150|distinct',
+            'assignments.*.lesson_price'=>'required|numeric|min:0',
+            'assignments.*.academy_percentage'=>'required|numeric|min:0|max:99.99',
+            'assignments.*.supervisor_id'=>'nullable|exists:supervisors,id',
         ]);
+
         $subjects = collect($data['subjects'] ?? [])->map(fn($v) => trim($v))->filter()->unique()->values()->all();
-        unset($data['subjects']);
-        $student = DB::transaction(function () use ($data, $subjects) {
+        $assignments = collect($data['assignments'] ?? [])->map(function ($assignment) {
+            $assignment['subject'] = trim($assignment['subject']);
+            return $assignment;
+        })->values()->all();
+
+        if (array_key_exists('assignments', $data)) {
+            $assignedSubjects = collect($assignments)->pluck('subject')->all();
+            if (count($assignedSubjects) !== count(array_unique($assignedSubjects)) || array_diff($assignedSubjects, $subjects)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'تأكد من عدم تكرار المادة، وأن كل إسناد يخص مادة مضافة للطالب.',
+                ], 422);
+            }
+        }
+
+        unset($data['subjects'], $data['assignments']);
+        $student = DB::transaction(function () use ($data, $subjects, $assignments) {
             $student = Student::create($data);
-            foreach ($subjects as $subject) StudentSubject::create(['student_id' => $student->id, 'subject' => $subject]);
+            foreach ($subjects as $subject) {
+                StudentSubject::create(['student_id' => $student->id, 'subject' => $subject, 'status' => 'active']);
+            }
+            if ($assignments) {
+                $this->syncStudentAssignments($student, $assignments);
+            }
             return $student;
         });
-        return response()->json(['success'=>true,'data'=>$student->fresh()->load(['subjects','teachers','groups'])], 201);
+
+        return response()->json([
+            'success' => true,
+            'data' => $student->fresh()->load(['subjects','teachers','groups','teacherAssignments.supervisor','teacherAssignments.teacher']),
+        ], 201);
     }
 
     public function show(Student $student)
     {
         return response()->json(['success'=>true,'data'=>$student->load([
-            'subjects','teachers','groups','lessons.teacher','lessons.group','lessons.supervisor','subscriptions','subscriptions.payments','payments.subscription'
+            'subjects','teachers','groups','teacherAssignments.teacher','teacherAssignments.supervisor',
+            'lessons.teacher','lessons.group','lessons.supervisor','subscriptions','subscriptions.payments','payments.subscription'
         ])]);
     }
 
@@ -110,25 +196,80 @@ class ApiController extends Controller
     {
         $data = $request->validate([
             'name'=>'sometimes|required','phone'=>'nullable','parent_name'=>'nullable','parent_phone'=>'nullable','email'=>'nullable|email','grade'=>'nullable','curriculum'=>'nullable','status'=>'nullable','allow_lessons_with_debt'=>'nullable|boolean','notes'=>'nullable',
-            'subjects'=>'nullable|array','subjects.*'=>'required|string|max:150',
+            'subjects'=>'sometimes|array','subjects.*'=>'required|string|max:150',
+            'assignments'=>'sometimes|array',
+            'assignments.*.teacher_id'=>'required|exists:teachers,id',
+            'assignments.*.subject'=>'required|string|max:150|distinct',
+            'assignments.*.lesson_price'=>'required|numeric|min:0',
+            'assignments.*.academy_percentage'=>'required|numeric|min:0|max:99.99',
+            'assignments.*.supervisor_id'=>'nullable|exists:supervisors,id',
         ]);
+
         $hasSubjects = array_key_exists('subjects', $data);
-        $subjects = collect($data['subjects'] ?? [])->map(fn($v) => trim($v))->filter()->unique()->values()->all();
-        unset($data['subjects']);
-        DB::transaction(function () use ($student, $data, $hasSubjects, $subjects) {
+        $hasAssignments = array_key_exists('assignments', $data);
+        $subjects = $hasSubjects
+            ? collect($data['subjects'])->map(fn($v) => trim($v))->filter()->unique()->values()->all()
+            : StudentSubject::where('student_id', $student->id)->where('status', 'active')->pluck('subject')->all();
+        $assignments = collect($data['assignments'] ?? [])->map(function ($assignment) {
+            $assignment['subject'] = trim($assignment['subject']);
+            return $assignment;
+        })->values()->all();
+
+        if ($hasAssignments) {
+            $assignedSubjects = collect($assignments)->pluck('subject')->all();
+            if (count($assignedSubjects) !== count(array_unique($assignedSubjects)) || array_diff($assignedSubjects, $subjects)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'تأكد من عدم تكرار المادة، وأن كل إسناد يخص مادة مضافة للطالب.',
+                ], 422);
+            }
+        }
+
+        unset($data['subjects'], $data['assignments']);
+        DB::transaction(function () use ($student, $data, $hasSubjects, $subjects, $hasAssignments, $assignments) {
             $student->update($data);
             if ($hasSubjects) {
                 $existing = StudentSubject::where('student_id', $student->id)->get()->keyBy('subject');
                 foreach ($subjects as $subject) {
-                    if (!$existing->has($subject)) StudentSubject::create(['student_id' => $student->id, 'subject' => $subject]);
+                    if ($existing->has($subject)) {
+                        $existing[$subject]->update(['status' => 'active']);
+                    } else {
+                        StudentSubject::create(['student_id' => $student->id, 'subject' => $subject, 'status' => 'active']);
+                    }
                 }
-                StudentSubject::where('student_id', $student->id)->whereNotIn('subject', $subjects)->delete();
+                // Never physically delete a subject: retain its plan/history and archive it.
+                StudentSubject::where('student_id', $student->id)
+                    ->whereNotIn('subject', $subjects)
+                    ->where('status', 'active')
+                    ->update(['status' => 'inactive']);
+            }
+            if ($hasAssignments) {
+                $this->syncStudentAssignments($student, $assignments);
+            } elseif ($hasSubjects) {
+                TeacherStudentSubject::where('student_id', $student->id)
+                    ->whereNotIn('subject', $subjects)
+                    ->where('status', 'active')
+                    ->update(['status' => 'inactive']);
             }
         });
-        return response()->json(['success'=>true,'data'=>$student->fresh()->load(['subjects','teachers','groups'])]);
+
+        return response()->json([
+            'success'=>true,
+            'data'=>$student->fresh()->load(['subjects','teachers','groups','teacherAssignments.supervisor','teacherAssignments.teacher']),
+        ]);
     }
 
-    public function destroy(Student $student) { $student->update(['status'=>'inactive']); return response()->json(['success'=>true,'message'=>'تم إيقاف الطالب وأرشفة سجله مع الاحتفاظ بالاشتراكات والدفعات والحصص.','data'=>$student->fresh()]); }
+    public function destroy(Student $student)
+    {
+        DB::transaction(function () use ($student) {
+            $student->update(['status' => 'inactive']);
+            // End active teacher links, but retain every assignment row as history.
+            TeacherStudentSubject::where('student_id', $student->id)
+                ->where('status', 'active')
+                ->update(['status' => 'inactive']);
+        });
+        return response()->json(['success'=>true,'message'=>'تمت أرشفة الطالب وإنهاء روابطه النشطة مع الاحتفاظ بكل السجلات والحصص والمدفوعات والمستحقات.','data'=>$student->fresh()]);
+    }
 
     public function assignStudentTeacher(Request $request, Student $student)
     {
@@ -139,7 +280,7 @@ class ApiController extends Controller
             'supervisor_id'=>'nullable|exists:supervisors,id',
             'status'=>['nullable', Rule::in(['active','inactive'])],
         ]);
-        if (!StudentSubject::where('student_id',$student->id)->where('subject',$data['subject'])->exists()) {
+        if (!StudentSubject::where('student_id',$student->id)->where('subject',$data['subject'])->where('status','active')->exists()) {
             return response()->json(['success'=>false,'message'=>'المادة غير مضافة إلى مواد الطالب.'],422);
         }
         $assignment = TeacherStudentSubject::updateOrCreate(
@@ -152,11 +293,11 @@ class ApiController extends Controller
     public function removeStudentTeacher(Student $student, TeacherStudentSubject $assignment)
     {
         abort_unless($assignment->student_id === $student->id, 404);
-        $assignment->delete();
-        return response()->json(['success'=>true]);
+        $assignment->update(['status' => 'inactive']);
+        return response()->json(['success'=>true,'message'=>'تم إنهاء الإسناد مع الاحتفاظ بسجله.']);
     }
 
-    public function teachers() { return Teacher::withCount(['schedules'])->latest()->paginate(25); }
+    public function teachers() { return Teacher::withCount(['schedules','students'])->latest()->paginate(25); }
 
     public function storeTeacher(Request $request)
     {
@@ -222,7 +363,7 @@ class ApiController extends Controller
         ]);
         $studentIds = $data['student_ids'] ?? [];
         unset($data['student_ids']);
-        $invalid = StudentSubject::whereIn('student_id', $studentIds)->where('subject', $data['subject'])->pluck('student_id')->unique();
+        $invalid = StudentSubject::whereIn('student_id', $studentIds)->where('subject', $data['subject'])->where('status', 'active')->pluck('student_id')->unique();
         $missing = array_values(array_diff($studentIds, $invalid->all()));
         if ($missing) return response()->json(['success'=>false,'message'=>'كل طالب في المجموعة يجب أن يكون مشتركًا في مادة المجموعة.','student_ids'=>$missing],422);
         $group = DB::transaction(function () use ($data, $studentIds) { $group=Group::create($data); if($studentIds)$group->students()->sync($studentIds); return $group; });
@@ -247,7 +388,7 @@ class ApiController extends Controller
     public function destroyGroup(Group $group) { $group->delete(); return response()->json(['success'=>true,'message'=>'تم حذف المجموعة']); }
     public function addStudentToGroup(Request $request, Group $group) {
         $data=$request->validate(['student_id'=>'required|integer|exists:students,id']);
-        if (!StudentSubject::where('student_id',$data['student_id'])->where('subject',$group->subject)->exists())
+        if (!StudentSubject::where('student_id',$data['student_id'])->where('subject',$group->subject)->where('status','active')->exists())
             return response()->json(['success'=>false,'message'=>'الطالب غير مشترك في مادة المجموعة.'],422);
         $group->students()->syncWithoutDetaching([$data['student_id']]);
         return response()->json(['success'=>true,'data'=>$group->fresh()->load('students:id,name')]);
