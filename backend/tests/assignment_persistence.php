@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controllers\ApiController;
 use App\Http\Controllers\TeacherAssignmentController;
+use App\Http\Controllers\ManagementCrudController;
 use App\Models\Student;
 use App\Models\Teacher;
 use App\Models\TeacherStudentSubject;
@@ -188,6 +189,10 @@ expect(DB::table('student_subjects')->where('student_id', $studentId)->where('su
 $api->destroy($student);
 expect(Student::whereKey($studentId)->where('status', 'inactive')->exists(), 'Student archive physically deleted the student.');
 expect(DB::table('student_subjects')->where('student_id', $studentId)->count() === 2, 'Student archive removed subject history.');
+$teacherToArchive = Teacher::findOrFail($teacherA);
+app(ManagementCrudController::class)->destroyTeacher($teacherToArchive);
+expect(Teacher::whereKey($teacherA)->where('status', 'inactive')->exists(), 'Teacher archive physically deleted the teacher.');
+expect(TeacherStudentSubject::where('teacher_id', $teacherA)->exists(), 'Teacher archive removed assignment history.');
 
 $invalidResponse = $api->store(Request::create('/api/students', 'POST', [
     'name' => 'Invalid Assignment Student',
