@@ -181,13 +181,25 @@ $emptyAssignmentsResponse = $api->update(Request::create('/api/students/' . $stu
     'assignments' => [],
 ]), $student);
 expect($emptyAssignmentsResponse->getStatusCode() === 200, 'Empty assignment reconciliation did not return 200.');
+$activeLinkResponse = app(TeacherAssignmentController::class)->store(Request::create('/api/teacher-assignments', 'POST', [
+    'teacher_id' => $teacherA,
+    'student_id' => $studentId,
+    'subject' => 'Math',
+    'lesson_price' => 320,
+    'academy_percentage' => 20,
+]));
+expect($activeLinkResponse->getStatusCode() === 201, 'Could not create active link before student archival.');
+$assignmentRowsBeforeArchive = TeacherStudentSubject::where('student_id', $studentId)->count();
+$api->destroy($student);
+expect(Student::whereKey($studentId)->where('status', 'inactive')->exists(), 'Student archive physically deleted the student.');
+expect(TeacherStudentSubject::where('student_id', $studentId)->where('status', 'active')->count() === 0, 'Student archive left active teacher links.');
+expect(TeacherStudentSubject::where('student_id', $studentId)->count() === $assignmentRowsBeforeArchive, 'Student archive deleted assignment history.');
+
 expect(TeacherStudentSubject::where('student_id', $studentId)->where('status', 'active')->count() === 0, 'Removed assignments were not marked inactive.');
 $subjectArchiveResponse = $api->update(Request::create('/api/students/' . $studentId, 'PUT', ['subjects' => []]), $student);
 expect($subjectArchiveResponse->getStatusCode() === 200, 'Student subject archival update did not return 200.');
 expect(DB::table('student_subjects')->where('student_id', $studentId)->where('subject', 'Math')->where('status', 'inactive')->exists(), 'Removed Math subject was deleted instead of archived.');
 expect(DB::table('student_subjects')->where('student_id', $studentId)->where('subject', 'English')->where('status', 'inactive')->exists(), 'Removed English subject was deleted instead of archived.');
-$api->destroy($student);
-expect(Student::whereKey($studentId)->where('status', 'inactive')->exists(), 'Student archive physically deleted the student.');
 expect(DB::table('student_subjects')->where('student_id', $studentId)->count() === 2, 'Student archive removed subject history.');
 $teacherToArchive = Teacher::findOrFail($teacherA);
 app(ManagementCrudController::class)->destroyTeacher($teacherToArchive);
