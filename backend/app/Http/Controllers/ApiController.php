@@ -170,7 +170,7 @@ class ApiController extends Controller
         $student = DB::transaction(function () use ($data, $subjects, $assignments) {
             $student = Student::create($data);
             foreach ($subjects as $subject) {
-                StudentSubject::create(['student_id' => $student->id, 'subject' => $subject]);
+                StudentSubject::create(['student_id' => $student->id, 'subject' => $subject, 'status' => 'active']);
             }
             if ($assignments) {
                 $this->syncStudentAssignments($student, $assignments);
@@ -209,7 +209,7 @@ class ApiController extends Controller
         $hasAssignments = array_key_exists('assignments', $data);
         $subjects = $hasSubjects
             ? collect($data['subjects'])->map(fn($v) => trim($v))->filter()->unique()->values()->all()
-            : StudentSubject::where('student_id', $student->id)->pluck('subject')->all();
+            : StudentSubject::where('student_id', $student->id)->where('status', 'active')->pluck('subject')->all();
         $assignments = collect($data['assignments'] ?? [])->map(function ($assignment) {
             $assignment['subject'] = trim($assignment['subject']);
             return $assignment;
@@ -231,11 +231,17 @@ class ApiController extends Controller
             if ($hasSubjects) {
                 $existing = StudentSubject::where('student_id', $student->id)->get()->keyBy('subject');
                 foreach ($subjects as $subject) {
-                    if (!$existing->has($subject)) {
-                        StudentSubject::create(['student_id' => $student->id, 'subject' => $subject]);
+                    if ($existing->has($subject)) {
+                        $existing[$subject]->update(['status' => 'active']);
+                    } else {
+                        StudentSubject::create(['student_id' => $student->id, 'subject' => $subject, 'status' => 'active']);
                     }
                 }
-                StudentSubject::where('student_id', $student->id)->whereNotIn('subject', $subjects)->delete();
+                // Never physically delete a subject: retain its plan/history and archive it.
+                StudentSubject::where('student_id', $student->id)
+                    ->whereNotIn('subject', $subjects)
+                    ->where('status', 'active')
+                    ->update(['status' => 'inactive']);
             }
             if ($hasAssignments) {
                 $this->syncStudentAssignments($student, $assignments);
@@ -264,7 +270,7 @@ class ApiController extends Controller
             'supervisor_id'=>'nullable|exists:supervisors,id',
             'status'=>['nullable', Rule::in(['active','inactive'])],
         ]);
-        if (!StudentSubject::where('student_id',$student->id)->where('subject',$data['subject'])->exists()) {
+        if (!StudentSubject::where('student_id',$student->id)->where('subject',$data['subject'])->where('status','active')->exists()) {
             return response()->json(['success'=>false,'message'=>'المادة غير مضافة إلى مواد الطالب.'],422);
         }
         $assignment = TeacherStudentSubject::updateOrCreate(
@@ -347,7 +353,7 @@ class ApiController extends Controller
         ]);
         $studentIds = $data['student_ids'] ?? [];
         unset($data['student_ids']);
-        $invalid = StudentSubject::whereIn('student_id', $studentIds)->where('subject', $data['subject'])->pluck('student_id')->unique();
+        $invalid = StudentSubject::whereIn('student_id', $studentIds)->where('subject', $data['subject'])->where('status', 'active')->pluck('student_id')->unique();
         $missing = array_values(array_diff($studentIds, $invalid->all()));
         if ($missing) return response()->json(['success'=>false,'message'=>'كل طالب في المجموعة يجب أن يكون مشتركًا في مادة المجموعة.','student_ids'=>$missing],422);
         $group = DB::transaction(function () use ($data, $studentIds) { $group=Group::create($data); if($studentIds)$group->students()->sync($studentIds); return $group; });
@@ -372,7 +378,7 @@ class ApiController extends Controller
     public function destroyGroup(Group $group) { $group->delete(); return response()->json(['success'=>true,'message'=>'تم حذف المجموعة']); }
     public function addStudentToGroup(Request $request, Group $group) {
         $data=$request->validate(['student_id'=>'required|integer|exists:students,id']);
-        if (!StudentSubject::where('student_id',$data['student_id'])->where('subject',$group->subject)->exists())
+        if (!StudentSubject::where('student_id',$data['student_id'])->where('subject',$group->subject)->where('status','active')->exists())
             return response()->json(['success'=>false,'message'=>'الطالب غير مشترك في مادة المجموعة.'],422);
         $group->students()->syncWithoutDetaching([$data['student_id']]);
         return response()->json(['success'=>true,'data'=>$group->fresh()->load('students:id,name')]);
