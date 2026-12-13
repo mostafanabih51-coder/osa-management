@@ -9,7 +9,7 @@ class TeacherAssignmentController extends Controller
  public function store(Request $request)
  {
   $d=$request->validate(['teacher_id'=>'required|exists:teachers,id','student_id'=>'required|exists:students,id','subject'=>'required|string|max:150','lesson_price'=>'required|numeric|min:0','academy_percentage'=>'required|numeric|min:0|max:99.99','supervisor_id'=>'nullable|exists:supervisors,id','status'=>'nullable|in:active,inactive']);
-  if(!StudentSubject::where(['student_id'=>$d['student_id'],'subject'=>$d['subject']])->exists())return response()->json(['message'=>'المادة غير مضافة إلى مواد الطالب.'],422);
+  if(!StudentSubject::where(['student_id'=>$d['student_id'],'subject'=>$d['subject'],'status'=>'active'])->exists())return response()->json(['message'=>'المادة غير مضافة إلى مواد الطالب.'],422);
   $a=DB::transaction(function() use ($d) {
    $existing=TeacherStudentSubject::where(['student_id'=>$d['student_id'],'subject'=>$d['subject'],'teacher_id'=>$d['teacher_id']])->lockForUpdate()->first();
    TeacherStudentSubject::where(['student_id'=>$d['student_id'],'subject'=>$d['subject']])->where('status','active')->update(['status'=>'inactive']);
