@@ -451,8 +451,8 @@ class _StudentsScreenState extends State<StudentsScreen> {
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('حذف الطالب'),
-          content: Text('حذف ${student['name'] ?? ''}؟'),
+          title: const Text('أرشفة الطالب'),
+          content: Text('أرشفة ${student['name'] ?? ''}؟ ستظل بياناته ومواده وحصصه ومدفوعاته ومستحقاته محفوظة.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogContext, false),
@@ -460,7 +460,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
             ),
             FilledButton(
               onPressed: () => Navigator.pop(dialogContext, true),
-              child: const Text('حذف'),
+              child: const Text('أرشفة'),
             ),
           ],
         );
@@ -533,7 +533,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
                                   '${student['name'] ?? ''}',
                                   style: const TextStyle(fontWeight: FontWeight.bold),
                                 ),
-                                subtitle: Text('${student['phone'] ?? ''}'),
+                                subtitle: Text('${student['phone'] ?? ''}${student['status'] == 'inactive' ? ' • مؤرشف' : ''}'),
                                 trailing: PopupMenuButton<String>(
                                   onSelected: (value) {
                                     if (value == 'details') details(id(student));
@@ -543,7 +543,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
                                   itemBuilder: (_) => const [
                                     PopupMenuItem(value: 'details', child: Text('التفاصيل')),
                                     PopupMenuItem(value: 'edit', child: Text('تعديل')),
-                                    PopupMenuItem(value: 'delete', child: Text('حذف')),
+                                    PopupMenuItem(value: 'delete', child: Text('أرشفة')),
                                   ],
                                 ),
                               ),
