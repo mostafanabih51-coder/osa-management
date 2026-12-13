@@ -287,7 +287,7 @@ class ApiController extends Controller
         return response()->json(['success'=>true,'message'=>'تم إنهاء الإسناد مع الاحتفاظ بسجله.']);
     }
 
-    public function teachers() { return Teacher::withCount(['schedules'])->latest()->paginate(25); }
+    public function teachers() { return Teacher::withCount(['schedules','students'])->latest()->paginate(25); }
 
     public function storeTeacher(Request $request)
     {
