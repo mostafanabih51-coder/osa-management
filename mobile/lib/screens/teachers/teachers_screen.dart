@@ -122,8 +122,8 @@ class _TeachersScreenState extends State<TeachersScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('حذف المدرس'),
-        content: Text('حذف ${teacher['name'] ?? ''}؟'),
+        title: const Text('أرشفة المدرس'),
+        content: Text('إيقاف ${teacher['name'] ?? ''}؟ ستظل جميع الحصص والروابط والمستحقات محفوظة.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
           FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('حذف')),
@@ -397,12 +397,12 @@ class _TeachersScreenState extends State<TeachersScreen> {
                             onTap: () => details(id(teacher)),
                             leading: const CircleAvatar(backgroundColor: AppColors.blueGray, foregroundColor: AppColors.yellow, child: Icon(Icons.school)),
                             title: Text('${teacher['name'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                            subtitle: Text('المادة: ${teacher['specialization'] ?? '-'}\n${teacher['phone'] ?? teacher['email'] ?? ''}'),
+                            subtitle: Text('المادة: ${teacher['specialization'] ?? '-'}\nالطلاب المرتبطون: ${teacher['students_count'] ?? 0}\n${teacher['phone'] ?? teacher['email'] ?? ''}'),
                             isThreeLine: true,
                             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                              IconButton(onPressed: () => assign(teacher), icon: const Icon(Icons.link)),
+                              IconButton(onPressed: () => assign(teacher, reopenDetails: true), icon: const Icon(Icons.link)),
                               IconButton(onPressed: () => addOrEdit(existing: Map<String, dynamic>.from(teacher)), icon: const Icon(Icons.edit)),
-                              IconButton(onPressed: () => remove(teacher), icon: const Icon(Icons.delete)),
+                              IconButton(onPressed: () => remove(teacher), tooltip: 'أرشفة المدرس', icon: const Icon(Icons.archive_outlined)),
                             ]),
                           ),
                         )),
