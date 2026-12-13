@@ -259,7 +259,17 @@ class ApiController extends Controller
         ]);
     }
 
-    public function destroy(Student $student) { $student->update(['status'=>'inactive']); return response()->json(['success'=>true,'message'=>'تم إيقاف الطالب وأرشفة سجله مع الاحتفاظ بالاشتراكات والدفعات والحصص.','data'=>$student->fresh()]); }
+    public function destroy(Student $student)
+    {
+        DB::transaction(function () use ($student) {
+            $student->update(['status' => 'inactive']);
+            // End active teacher links, but retain every assignment row as history.
+            TeacherStudentSubject::where('student_id', $student->id)
+                ->where('status', 'active')
+                ->update(['status' => 'inactive']);
+        });
+        return response()->json(['success'=>true,'message'=>'تمت أرشفة الطالب وإنهاء روابطه النشطة مع الاحتفاظ بكل السجلات والحصص والمدفوعات والمستحقات.','data'=>$student->fresh()]);
+    }
 
     public function assignStudentTeacher(Request $request, Student $student)
     {
