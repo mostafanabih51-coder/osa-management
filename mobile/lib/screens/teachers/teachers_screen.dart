@@ -400,7 +400,8 @@ class _TeachersScreenState extends State<TeachersScreen> {
                             subtitle: Text('المادة: ${teacher['specialization'] ?? '-'}\nالطلاب المرتبطون: ${teacher['students_count'] ?? 0}\n${teacher['phone'] ?? teacher['email'] ?? ''}'),
                             isThreeLine: true,
                             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                              IconButton(onPressed: () => assign(teacher, reopenDetails: true), icon: const Icon(Icons.link)),
+                              IconButton(onPressed: () => details(id(teacher)), tooltip: 'عرض الطلاب والتفاصيل', icon: const Icon(Icons.people_alt_outlined)),
+                              IconButton(onPressed: () => assign(teacher, reopenDetails: true), tooltip: 'ربط طالب', icon: const Icon(Icons.link)),
                               IconButton(onPressed: () => addOrEdit(existing: Map<String, dynamic>.from(teacher)), icon: const Icon(Icons.edit)),
                               IconButton(onPressed: () => remove(teacher), tooltip: 'أرشفة المدرس', icon: const Icon(Icons.archive_outlined)),
                             ]),
