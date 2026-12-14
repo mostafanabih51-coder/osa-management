@@ -310,21 +310,21 @@ class _TeachersScreenState extends State<TeachersScreen> {
                   subtitle: Text(s['pivot'] is Map ? '${s['pivot']['subject'] ?? ''} • سعر الطالب ${s['pivot']['lesson_price'] ?? 0} • مستحق المدرس ${s['pivot']['teacher_rate'] ?? 0}' : ''),
                 )),
                 const Divider(),
-                Text('المجموعات المرتبطة (\${groups.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('المجموعات المرتبطة (${groups.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (groups.isEmpty) const Text('لا توجد مجموعات مرتبطة بهذا المدرس.'),
                 ...groups.whereType<Map>().map((g) => ListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.groups_outlined, color: AppColors.magenta),
-                  title: Text('\${g['name'] ?? 'مجموعة'}'),
+                  title: Text('${g['name'] ?? 'مجموعة'}'),
                   subtitle: Text(
-                    'المادة: \${g['subject'] ?? '-'} • الصف: \${g['grade'] ?? '-'}\n'
-                    'الطلاب: \${list(g['students']).length} • سعر المدرس: \${g['teacher_rate'] ?? 0}'
-                    '\${g['supervisor'] is Map ? ' • المشرف: \${g['supervisor']['name'] ?? '-'}' : ''}',
+                    'المادة: ${g['subject'] ?? '-'} • الصف: ${g['grade'] ?? '-'}\n'
+                    'الطلاب: ${list(g['students']).length} • سعر المدرس: ${g['teacher_rate'] ?? 0}'
+                    '${g['supervisor'] is Map ? ' • المشرف: ${g['supervisor']['name'] ?? '-'}' : ''}',
                   ),
                 )),
                 const Divider(),
-                Text('Private (\${privateLessons.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
+                Text('Private (${privateLessons.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (privateLessons.isEmpty) const Text('لا توجد حصص Private.'),
                 ...privateLessons.take(20).map((l) => Text('• ${l['student']?['name'] ?? 'طالب'} — ${l['subject'] ?? ''} — ${l['starts_at'] ?? ''}')),
                 const Divider(),
