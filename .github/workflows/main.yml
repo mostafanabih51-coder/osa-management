@@ -4,7 +4,8 @@ on:
   push:
     branches: [main, master]
   pull_request:
-    branches: [main, master]
+    types: [opened, synchronize, reopened, ready_for_review]
+    branches: [main, master, design/color-balance-glass-2026-11]
   workflow_dispatch:
 
 jobs:

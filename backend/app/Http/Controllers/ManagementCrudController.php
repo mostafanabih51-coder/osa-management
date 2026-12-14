@@ -21,8 +21,9 @@ class ManagementCrudController extends Controller
 
     public function destroyTeacher(Teacher $teacher)
     {
-        $teacher->delete();
-        return ['success'=>true];
+        // Archive the teacher; keep assignments, lessons and financial history intact.
+        $teacher->update(['status' => 'inactive']);
+        return response()->json(['success'=>true,'message'=>'تم إيقاف المدرس مع الاحتفاظ بجميع سجلاته.','data'=>$teacher->fresh()]);
     }
 
     public function updateSubscription(Request $r, Subscription $subscription)

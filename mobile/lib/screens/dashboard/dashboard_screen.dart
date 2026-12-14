@@ -101,7 +101,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         radius: 22,
         blur: 18,
         tint: AppColors.magenta,
-        borderColor: AppColors.text.withValues(alpha: 0.22),
+        borderColor: AppColors.magenta,
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 118),
           child: Column(
@@ -110,7 +110,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             Row(
               children: [
-                Icon(icon, color: AppColors.yellow, size: 30),
+                Icon(icon, color: Colors.white, size: 30),
                 const Spacer(),
                 Icon(Icons.arrow_outward_rounded,
                     color: AppColors.yellow, size: 19),
@@ -246,8 +246,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               padding: const EdgeInsets.all(20),
               radius: 24,
               blur: 22,
-              tint: AppColors.magenta,
-              borderColor: AppColors.magenta,
+              tint: AppColors.surfaceRaised,
+              borderColor: AppColors.border,
               child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -353,7 +353,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   subtitle: 'البيانات والمستحقات',
                   icon: Icons.school_rounded,
                   page: const TeachersScreen(),
-                  color: AppColors.surface,
+                  color: AppColors.magenta,
                   showValue: false,
                 ),
                 dashboardCard(
@@ -361,7 +361,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   subtitle: 'الحصص المجدولة اليوم',
                   icon: Icons.calendar_month_rounded,
                   page: const LessonsScreen(),
-                  color: AppColors.surface,
+                  color: AppColors.magenta,
                   value: data?['today_classes'] ?? 0,
                 ),
                 dashboardCard(
@@ -385,7 +385,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   subtitle: 'المصروفات المسجلة',
                   icon: Icons.money_off_rounded,
                   page: const ExpensesScreen(),
-                  color: AppColors.surface,
+                  color: AppColors.magenta,
                   value: data?['monthly_expenses'] ?? 0,
                 ),
                 dashboardCard(
@@ -393,7 +393,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   subtitle: 'متابعة الاشتراكات المستحقة',
                   icon: Icons.receipt_long_rounded,
                   page: const SubscriptionsScreen(showDebtorsOnly: true),
-                  color: AppColors.surface,
+                  color: AppColors.magenta,
                   value: data?['students_without_month_payment'] ?? 0,
                 ),
               ],
@@ -408,8 +408,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               padding: const EdgeInsets.all(8),
               radius: 20,
               blur: 18,
-              tint: AppColors.magenta,
-              borderColor: AppColors.text.withValues(alpha: 0.18),
+              tint: AppColors.surfaceDeep,
+              borderColor: AppColors.border,
               child: Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -545,8 +545,8 @@ class _QuickAction extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         radius: 14,
         blur: 12,
-        tint: AppColors.magenta,
-        borderColor: AppColors.text.withValues(alpha: 0.18),
+        tint: AppColors.surfaceDeep,
+        borderColor: AppColors.border,
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
