@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ApiController extends Controller
 {
@@ -106,9 +107,15 @@ class ApiController extends Controller
 
             $gross = round((float) $assignment['lesson_price'], 2);
             $percentage = (float) $assignment['academy_percentage'];
+            $teacherRate = round($gross * (1 - $percentage / 100), 2);
+            if ($teacherRate <= 0) {
+                throw ValidationException::withMessages([
+                    'assignments' => 'يجب أن يكون مستحق المدرس أكبر من صفر لكل إسناد.',
+                ]);
+            }
             $attributes = [
                 'lesson_price' => $gross,
-                'teacher_rate' => round($gross * (1 - $percentage / 100), 2),
+                'teacher_rate' => $teacherRate,
                 'academy_percentage' => $percentage,
                 'supervisor_id' => $assignment['supervisor_id'] ?? null,
                 'status' => 'active',
@@ -145,7 +152,7 @@ class ApiController extends Controller
             'assignments'=>'sometimes|array',
             'assignments.*.teacher_id'=>'required|exists:teachers,id',
             'assignments.*.subject'=>'required|string|max:150|distinct',
-            'assignments.*.lesson_price'=>'required|numeric|min:0',
+            'assignments.*.lesson_price'=>'required|numeric|min:0.01',
             'assignments.*.academy_percentage'=>'required|numeric|min:0|max:99.99',
             'assignments.*.supervisor_id'=>'nullable|exists:supervisors,id',
         ]);
@@ -200,7 +207,7 @@ class ApiController extends Controller
             'assignments'=>'sometimes|array',
             'assignments.*.teacher_id'=>'required|exists:teachers,id',
             'assignments.*.subject'=>'required|string|max:150|distinct',
-            'assignments.*.lesson_price'=>'required|numeric|min:0',
+            'assignments.*.lesson_price'=>'required|numeric|min:0.01',
             'assignments.*.academy_percentage'=>'required|numeric|min:0|max:99.99',
             'assignments.*.supervisor_id'=>'nullable|exists:supervisors,id',
         ]);
@@ -276,7 +283,7 @@ class ApiController extends Controller
         $data = $request->validate([
             'teacher_id'=>'required|exists:teachers,id',
             'subject'=>'required|string|max:150',
-            'teacher_rate'=>'required|numeric|min:0',
+            'teacher_rate'=>'required|numeric|min:0.01',
             'supervisor_id'=>'nullable|exists:supervisors,id',
             'status'=>['nullable', Rule::in(['active','inactive'])],
         ]);
@@ -358,7 +365,7 @@ class ApiController extends Controller
     public function storeGroup(Request $request)
     {
         $data = $request->validate([
-            'name'=>'required|string|max:255','grade'=>'nullable|string|max:100','subject'=>'required|string|max:100','teacher_id'=>'required|exists:teachers,id','supervisor_id'=>'nullable|exists:supervisors,id','teacher_rate'=>'required|numeric|min:0','status'=>'nullable|string|max:50','notes'=>'nullable|string',
+            'name'=>'required|string|max:255','grade'=>'nullable|string|max:100','subject'=>'required|string|max:100','teacher_id'=>'required|exists:teachers,id','supervisor_id'=>'nullable|exists:supervisors,id','teacher_rate'=>'required|numeric|min:0.01','status'=>'nullable|string|max:50','notes'=>'nullable|string',
             'student_ids'=>'nullable|array','student_ids.*'=>'integer|exists:students,id'
         ]);
         $studentIds = $data['student_ids'] ?? [];
@@ -373,7 +380,7 @@ class ApiController extends Controller
     public function updateGroup(Request $request, Group $group)
     {
         $data = $request->validate([
-            'name'=>'sometimes|required|string|max:255','grade'=>'nullable|string|max:100','subject'=>'required|string|max:100','teacher_id'=>'required|exists:teachers,id','supervisor_id'=>'nullable|exists:supervisors,id','teacher_rate'=>'required|numeric|min:0','status'=>'nullable|string|max:50','notes'=>'nullable|string','student_ids'=>'nullable|array','student_ids.*'=>'integer|exists:students,id'
+            'name'=>'sometimes|required|string|max:255','grade'=>'nullable|string|max:100','subject'=>'required|string|max:100','teacher_id'=>'required|exists:teachers,id','supervisor_id'=>'nullable|exists:supervisors,id','teacher_rate'=>'required|numeric|min:0.01','status'=>'nullable|string|max:50','notes'=>'nullable|string','student_ids'=>'nullable|array','student_ids.*'=>'integer|exists:students,id'
         ]);
         $studentIds=$data['student_ids'] ?? null;
         if ($studentIds !== null) {

@@ -1,6 +1,9 @@
 name: osa_management
 description: Online School Academy management app
 publish_to: none
+
+flutter:
+  uses-material-design: true
 environment:
   sdk: '>=3.3.0 <4.0.0'
 dependencies:

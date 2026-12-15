@@ -48,7 +48,7 @@ class LessonController extends Controller
         if($d['is_trial']) { $d['teacher_rate']=0; $d['supervisor_rate']=0; }
         elseif(!array_key_exists('teacher_rate',$d)||$d['teacher_rate']===null) $d['teacher_rate']=$assignment?->teacher_rate??$g?->teacher_rate;
         if(!array_key_exists('supervisor_rate',$d)||$d['supervisor_rate']===null) $d['supervisor_rate']=LessonSetting::where('lesson_type',$d['type'])->where('active',true)->value('supervisor_rate')??0;
-        $d['status']=$d['status']??'scheduled'; $d['teacher_rate']=$d['teacher_rate']??0; $d['supervisor_rate']=$d['supervisor_rate']??0; $d['teacher_due']=$d['teacher_rate']; $d['supervisor_due']=$d['supervisor_rate'];
+        $d['status']=$d['status']??'scheduled'; $d['teacher_rate']=$d['teacher_rate']??0; $d['supervisor_rate']=$d['supervisor_rate']??0; if(!$d['is_trial'] && (float)$d['teacher_rate']<=0) return response()->json(['success'=>false,'message'=>'لا يمكن حفظ حصة غير تجريبية دون تحديد مستحق موجب للمدرس. راجع سعر المدرس في الربط أو المجموعة.'],422); $d['teacher_due']=$d['teacher_rate']; $d['supervisor_due']=$d['supervisor_rate'];
         $lesson=DB::transaction(function()use($d){
             // A scheduled lesson is not earned yet. Create financial dues only when completion is confirmed.
             $l=Lesson::create($d);
@@ -86,7 +86,7 @@ class LessonController extends Controller
         $e=array_merge(['type'=>$lesson->type,'teacher_id'=>$lesson->teacher_id,'group_id'=>$lesson->group_id,'student_id'=>$lesson->student_id,'subject'=>$lesson->subject,'is_trial'=>(bool)$lesson->is_trial],$d); if($e['type']==='group')$e['student_id']=null;else$e['group_id']=null; $this->relations($e);
         if(strtotime($d['ends_at']??$lesson->ends_at)<=strtotime($d['starts_at']??$lesson->starts_at)) return response()->json(['success'=>false,'message'=>'نهاية الحصة يجب أن تكون بعد البداية.'],422);
         if($e['type']==='group')$d['student_id']=null;else$d['group_id']=null;
-        if(isset($d['teacher_rate']))$d['teacher_due']=$d['teacher_rate']; if(isset($d['supervisor_rate']))$d['supervisor_due']=$d['supervisor_rate'];
+        if(isset($d['teacher_rate']))$d['teacher_due']=$d['teacher_rate']; if(isset($d['supervisor_rate']))$d['supervisor_due']=$d['supervisor_rate']; $effectiveTeacherRate=(float)($d['teacher_rate']??$lesson->teacher_rate??0); if(!$lesson->is_trial && $effectiveTeacherRate<=0) return response()->json(['success'=>false,'message'=>'لا يمكن حفظ حصة غير تجريبية دون مستحق موجب للمدرس. راجع سعر المدرس في الربط أو المجموعة.'],422);
         DB::transaction(function()use($lesson,$d,$e){
             // Serialize concurrent edits/completion requests against the persisted lesson state.
             $lesson=Lesson::whereKey($lesson->id)->lockForUpdate()->firstOrFail();
@@ -183,11 +183,22 @@ class LessonController extends Controller
     private function ensureCompletedLessonDues(Lesson $lesson): void
     {
         if ($lesson->is_trial) return;
+        $teacherAmount=(float)($lesson->teacher_due ?? 0); if($teacherAmount<=0)$teacherAmount=(float)($lesson->teacher_rate ?? 0);
+        if($teacherAmount<=0) throw ValidationException::withMessages(['teacher_rate'=>'لا يمكن تأكيد الحصة؛ مستحق المدرس غير محدد أو يساوي صفرًا. راجع سعر المدرس في ربط الطالب أو إعدادات المجموعة.']);
 
-        TeacherLessonDue::firstOrCreate(
+        $teacherDue = TeacherLessonDue::firstOrCreate(
             ['lesson_id' => $lesson->id],
-            ['teacher_id' => $lesson->teacher_id, 'amount' => $lesson->teacher_due ?? $lesson->teacher_rate ?? 0, 'paid_amount' => 0, 'status' => 'unpaid']
+            ['teacher_id' => $lesson->teacher_id, 'amount' => $teacherAmount, 'paid_amount' => 0, 'status' => 'unpaid']
         );
+        // Repair a legacy zero-value due only when nothing has been paid against it.
+        // Never overwrite a positive amount or a payment/history record.
+        if ((float)$teacherDue->amount <= 0 && (float)$teacherDue->paid_amount <= 0) {
+            $teacherDue->update([
+                'teacher_id' => $lesson->teacher_id,
+                'amount' => $teacherAmount,
+                'status' => 'unpaid',
+            ]);
+        }
 
         if ($lesson->supervisor_id) {
             SupervisorDue::firstOrCreate(

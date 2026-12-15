@@ -164,6 +164,20 @@ expect($updateResponse->getStatusCode() === 200, 'Student update with assignment
 expect(TeacherStudentSubject::where('student_id', $studentId)->where('subject', 'Math')->where('teacher_id', $teacherA)->where('status', 'inactive')->exists(), 'Replaced assignment history was not retained as inactive.');
 expect(TeacherStudentSubject::where('student_id', $studentId)->where('subject', 'Math')->where('teacher_id', $teacherC)->where('status', 'active')->exists(), 'Replacement teacher assignment was not activated.');
 
+$zeroPriceRejected = false;
+try {
+    app(TeacherAssignmentController::class)->store(Request::create('/api/teacher-assignments', 'POST', [
+        'teacher_id' => $teacherA,
+        'student_id' => $studentId,
+        'subject' => 'Math',
+        'lesson_price' => 0,
+        'academy_percentage' => 20,
+    ]));
+} catch (\Illuminate\Validation\ValidationException $exception) {
+    $zeroPriceRejected = true;
+}
+expect($zeroPriceRejected, 'A zero gross lesson price was accepted for a teacher assignment.');
+
 $directResponse = app(TeacherAssignmentController::class)->store(Request::create('/api/teacher-assignments', 'POST', [
     'teacher_id' => $teacherA,
     'student_id' => $studentId,
@@ -176,6 +190,17 @@ expect(TeacherStudentSubject::where('student_id', $studentId)->where('subject', 
 expect(TeacherStudentSubject::where('student_id', $studentId)->where('subject', 'Math')->where('teacher_id', $teacherC)->where('status', 'inactive')->exists(), 'Previous active teacher was not retained as inactive.');
 expect(Teacher::findOrFail($teacherA)->students()->where('students.id', $studentId)->exists(), 'Teacher active-students relationship did not expose the current assignment.');
 expect(!Teacher::findOrFail($teacherC)->students()->where('students.id', $studentId)->exists(), 'Teacher active-students relationship still exposes the replaced inactive assignment.');
+
+$assignmentToUnlink = TeacherStudentSubject::where('student_id', $studentId)
+    ->where('teacher_id', $teacherA)
+    ->where('subject', 'Math')
+    ->where('status', 'active')
+    ->firstOrFail();
+$assignmentCountBeforeUnlink = TeacherStudentSubject::where('student_id', $studentId)->count();
+app(TeacherAssignmentController::class)->destroy($assignmentToUnlink);
+expect(TeacherStudentSubject::whereKey($assignmentToUnlink->id)->where('status', 'inactive')->exists(), 'Unlink did not mark the assignment inactive.');
+expect(Student::whereKey($studentId)->exists(), 'Unlink unexpectedly deleted the student.');
+expect(TeacherStudentSubject::where('student_id', $studentId)->count() === $assignmentCountBeforeUnlink, 'Unlink unexpectedly deleted assignment history.');
 
 $emptyAssignmentsResponse = $api->update(Request::create('/api/students/' . $studentId, 'PUT', [
     'assignments' => [],
