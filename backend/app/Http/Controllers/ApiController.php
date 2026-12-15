@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class ApiController extends Controller
 {
@@ -106,9 +107,15 @@ class ApiController extends Controller
 
             $gross = round((float) $assignment['lesson_price'], 2);
             $percentage = (float) $assignment['academy_percentage'];
+            $teacherRate = round($gross * (1 - $percentage / 100), 2);
+            if ($teacherRate <= 0) {
+                throw ValidationException::withMessages([
+                    'assignments' => 'يجب أن يكون مستحق المدرس أكبر من صفر لكل إسناد.',
+                ]);
+            }
             $attributes = [
                 'lesson_price' => $gross,
-                'teacher_rate' => round($gross * (1 - $percentage / 100), 2),
+                'teacher_rate' => $teacherRate,
                 'academy_percentage' => $percentage,
                 'supervisor_id' => $assignment['supervisor_id'] ?? null,
                 'status' => 'active',
