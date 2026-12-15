@@ -332,7 +332,6 @@ class _TeachersScreenState extends State<TeachersScreen> {
       final response = await ApiService.get('teachers/$teacherId');
       final data = response is Map && response['data'] is Map ? response['data'] : response;
       final teacher = data['teacher'] is Map ? Map<String, dynamic>.from(data['teacher']) : <String, dynamic>{};
-      final linked = list(data['students']);
       final assignments = list(data['assignments']);
       final lessons = list(data['lessons']);
       final privateLessons = list(data['private_lessons']);
