@@ -187,9 +187,32 @@ class _TeachersScreenState extends State<TeachersScreen> {
                   onChanged: (v) { if (v != null) set(() => studentId = v); },
                   decoration: const InputDecoration(labelText: 'الطالب'),
                 ),
+                const SizedBox(height: 14),
+                const Align(alignment: Alignment.centerRight, child: Text('التوزيع المالي للحصة', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+                const SizedBox(height: 8),
                 TextField(controller: grossPrice, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر الحصة للطالب *'), onChanged: (_) => set(() {})),
-                Builder(builder: (_) { final gross = double.tryParse(grossPrice.text) ?? 0; final pct = double.tryParse(percentage.text) ?? 0; final net = gross * (1 - pct / 100); return Padding(padding: const EdgeInsets.only(top: 8), child: Align(alignment: Alignment.centerRight, child: Text('مستحق المدرس: ${net.toStringAsFixed(2)} • نصيب الأكاديمية: ${(gross - net).toStringAsFixed(2)}'))); }),
+                const SizedBox(height: 8),
                 TextField(controller: percentage, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'نسبة الأكاديمية %'), onChanged: (_) => set(() {})),
+                Builder(builder: (_) {
+                  final gross = double.tryParse(grossPrice.text) ?? 0;
+                  final pct = double.tryParse(percentage.text) ?? 0;
+                  final net = gross * (1 - pct / 100);
+                  final academy = gross - net;
+                  Widget metric(String title, double value) => Expanded(child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                    decoration: BoxDecoration(color: AppColors.surfaceDeep, borderRadius: BorderRadius.circular(12), border: Border.all(color: AppColors.border)),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(title, style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                      const SizedBox(height: 5),
+                      Text(value.toStringAsFixed(2), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+                    ]),
+                  ));
+                  return Padding(padding: const EdgeInsets.only(top: 10), child: Row(children: [
+                    metric('مستحق المدرس', net),
+                    const SizedBox(width: 8),
+                    metric('نصيب الأكاديمية', academy),
+                  ]));
+                }),
                 DropdownButtonFormField<int?>(
                   value: supervisorId,
                   items: <DropdownMenuItem<int?>>[
@@ -205,10 +228,10 @@ class _TeachersScreenState extends State<TeachersScreen> {
               TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
               FilledButton(
                 onPressed: () {
-                  if (studentId > 0 && double.tryParse(grossPrice.text) != null) {
+                  final price = double.tryParse(grossPrice.text) ?? 0;\n                  final pct = double.tryParse(percentage.text) ?? 0;\n                  if (studentId > 0 && price > 0 && pct >= 0 && pct < 100) {
                     Navigator.pop(d, true);
                   } else {
-                    msg('اختر طالبًا وأدخل سعر الحصة للطالب.');
+                    msg('اختر طالبًا، وأدخل سعرًا أكبر من صفر ونسبة أكاديمية أقل من 100%.');
                   }
                 },
                 child: const Text('حفظ'),
@@ -275,6 +298,35 @@ class _TeachersScreenState extends State<TeachersScreen> {
     percentage.dispose();
   }
 
+  Future<void> unlinkAssignment(int assignmentId, int teacherId) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('فك ربط الطالب'),
+        content: const Text('سيتم إنهاء ربط الطالب بهذه المادة مع الاحتفاظ بسجل الربط والحصص السابقة والمستحقات. لن يتم حذف الطالب. هل تريد المتابعة؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('فك الربط')),
+        ],
+      ),
+    );
+    if (ok != true) {
+      if (mounted) details(teacherId);
+      return;
+    }
+    try {
+      await ApiService.delete('teacher-assignments/$assignmentId');
+      await load();
+      if (mounted) {
+        msg('تم فك الربط مع الاحتفاظ بالسجلات والحصص والمستحقات السابقة.');
+        details(teacherId);
+      }
+    } catch (e) {
+      msg(e);
+      if (mounted) details(teacherId);
+    }
+  }
+
   Future<void> details(int teacherId) async {
     try {
       final response = await ApiService.get('teachers/$teacherId');
@@ -300,14 +352,26 @@ class _TeachersScreenState extends State<TeachersScreen> {
                 Text('المستحق: ${data['due'] ?? 0} • المدفوع: ${data['paid'] ?? 0} • المتبقي: ${data['remaining'] ?? 0}'),
                 FilledButton.icon(onPressed: () { Navigator.pop(d); assign(teacher, reopenDetails: true); }, icon: const Icon(Icons.link, color: AppColors.yellow), label: const Text('ربط طالب / مادة / سعر')),
                 const Divider(),
-                Text('الطلاب المرتبطون (${linked.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
-                if (linked.isEmpty) const Text('لا يوجد طلاب مرتبطون بهذا المدرس.'),
-                ...linked.map((s) => ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text('${s['name'] ?? ''}'),
-                  subtitle: Text(s['pivot'] is Map ? '${s['pivot']['subject'] ?? ''} • سعر الطالب ${s['pivot']['lesson_price'] ?? 0} • مستحق المدرس ${s['pivot']['teacher_rate'] ?? 0}' : ''),
-                )),
+                Text('الطلاب والمواد المرتبطة (${activeAssignments.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
+                if (activeAssignments.isEmpty) const Text('لا يوجد طلاب مرتبطون بهذا المدرس.'),
+                ...activeAssignments.map((a) {
+                  final student = a['student'] is Map ? a['student'] as Map : <String, dynamic>{};
+                  return ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text('${student['name'] ?? 'طالب'} • ${a['subject'] ?? ''}'),
+                    subtitle: Text('سعر الطالب ${a['lesson_price'] ?? 0} • مستحق المدرس ${a['teacher_rate'] ?? 0} • نسبة الأكاديمية ${a['academy_percentage'] ?? 0}%'),
+                    trailing: IconButton(
+                      tooltip: 'فك ربط الطالب من هذه المادة',
+                      icon: const Icon(Icons.link_off, color: AppColors.magenta),
+                      onPressed: () {
+                        final assignmentId = int.tryParse('${a['id']}') ?? 0;
+                        Navigator.pop(d);
+                        if (assignmentId > 0) unlinkAssignment(assignmentId, teacherId);
+                      },
+                    ),
+                  );
+                }),
                 const Divider(),
                 Text('Private (${privateLessons.length})', style: const TextStyle(fontWeight: FontWeight.bold)),
                 if (privateLessons.isEmpty) const Text('لا توجد حصص Private.'),
