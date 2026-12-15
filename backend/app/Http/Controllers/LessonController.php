@@ -183,7 +183,7 @@ class LessonController extends Controller
     private function ensureCompletedLessonDues(Lesson $lesson): void
     {
         if ($lesson->is_trial) return;
-        $teacherAmount=(float)($lesson->teacher_due ?? $lesson->teacher_rate ?? 0);
+        $teacherAmount=(float)($lesson->teacher_due ?? 0); if($teacherAmount<=0)$teacherAmount=(float)($lesson->teacher_rate ?? 0);
         if($teacherAmount<=0) throw ValidationException::withMessages(['teacher_rate'=>'لا يمكن تأكيد الحصة؛ مستحق المدرس غير محدد أو يساوي صفرًا. راجع سعر المدرس في ربط الطالب أو إعدادات المجموعة.']);
 
         $teacherDue = TeacherLessonDue::firstOrCreate(
