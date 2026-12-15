@@ -228,7 +228,9 @@ class _TeachersScreenState extends State<TeachersScreen> {
               TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('إلغاء')),
               FilledButton(
                 onPressed: () {
-                  final price = double.tryParse(grossPrice.text) ?? 0;\n                  final pct = double.tryParse(percentage.text) ?? 0;\n                  if (studentId > 0 && price > 0 && pct >= 0 && pct < 100) {
+                  final price = double.tryParse(grossPrice.text) ?? 0;
+                  final pct = double.tryParse(percentage.text) ?? 0;
+                  if (studentId > 0 && price > 0 && pct >= 0 && pct < 100) {
                     Navigator.pop(d, true);
                   } else {
                     msg('اختر طالبًا، وأدخل سعرًا أكبر من صفر ونسبة أكاديمية أقل من 100%.');
@@ -333,6 +335,7 @@ class _TeachersScreenState extends State<TeachersScreen> {
       final data = response is Map && response['data'] is Map ? response['data'] : response;
       final teacher = data['teacher'] is Map ? Map<String, dynamic>.from(data['teacher']) : <String, dynamic>{};
       final assignments = list(data['assignments']);
+      final activeAssignments = assignments.where((a) => a is Map && a['status'] == 'active').toList();
       final lessons = list(data['lessons']);
       final privateLessons = list(data['private_lessons']);
       final groupLessons = list(data['group_lessons']);
