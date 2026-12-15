@@ -173,7 +173,7 @@ try {
         'lesson_price' => 0,
         'academy_percentage' => 20,
     ]));
-} catch (\\Illuminate\\Validation\\ValidationException $exception) {
+} catch (\Illuminate\Validation\ValidationException $exception) {
     $zeroPriceRejected = true;
 }
 expect($zeroPriceRejected, 'A zero gross lesson price was accepted for a teacher assignment.');
