@@ -358,7 +358,7 @@ class ApiController extends Controller
     public function storeGroup(Request $request)
     {
         $data = $request->validate([
-            'name'=>'required|string|max:255','grade'=>'nullable|string|max:100','subject'=>'required|string|max:100','teacher_id'=>'required|exists:teachers,id','supervisor_id'=>'nullable|exists:supervisors,id','teacher_rate'=>'required|numeric|min:0','status'=>'nullable|string|max:50','notes'=>'nullable|string',
+            'name'=>'required|string|max:255','grade'=>'nullable|string|max:100','subject'=>'required|string|max:100','teacher_id'=>'required|exists:teachers,id','supervisor_id'=>'nullable|exists:supervisors,id','teacher_rate'=>'required|numeric|min:0.01','status'=>'nullable|string|max:50','notes'=>'nullable|string',
             'student_ids'=>'nullable|array','student_ids.*'=>'integer|exists:students,id'
         ]);
         $studentIds = $data['student_ids'] ?? [];
