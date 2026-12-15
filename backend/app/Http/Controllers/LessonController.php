@@ -186,10 +186,19 @@ class LessonController extends Controller
         $teacherAmount=(float)($lesson->teacher_due ?? $lesson->teacher_rate ?? 0);
         if($teacherAmount<=0) throw ValidationException::withMessages(['teacher_rate'=>'لا يمكن تأكيد الحصة؛ مستحق المدرس غير محدد أو يساوي صفرًا. راجع سعر المدرس في ربط الطالب أو إعدادات المجموعة.']);
 
-        TeacherLessonDue::firstOrCreate(
+        $teacherDue = TeacherLessonDue::firstOrCreate(
             ['lesson_id' => $lesson->id],
-            ['teacher_id' => $lesson->teacher_id, 'amount' => $lesson->teacher_due ?? $lesson->teacher_rate ?? 0, 'paid_amount' => 0, 'status' => 'unpaid']
+            ['teacher_id' => $lesson->teacher_id, 'amount' => $teacherAmount, 'paid_amount' => 0, 'status' => 'unpaid']
         );
+        // Repair a legacy zero-value due only when nothing has been paid against it.
+        // Never overwrite a positive amount or a payment/history record.
+        if ((float)$teacherDue->amount <= 0 && (float)$teacherDue->paid_amount <= 0) {
+            $teacherDue->update([
+                'teacher_id' => $lesson->teacher_id,
+                'amount' => $teacherAmount,
+                'status' => 'unpaid',
+            ]);
+        }
 
         if ($lesson->supervisor_id) {
             SupervisorDue::firstOrCreate(
