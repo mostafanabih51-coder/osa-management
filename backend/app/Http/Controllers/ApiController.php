@@ -145,7 +145,7 @@ class ApiController extends Controller
             'assignments'=>'sometimes|array',
             'assignments.*.teacher_id'=>'required|exists:teachers,id',
             'assignments.*.subject'=>'required|string|max:150|distinct',
-            'assignments.*.lesson_price'=>'required|numeric|min:0',
+            'assignments.*.lesson_price'=>'required|numeric|min:0.01',
             'assignments.*.academy_percentage'=>'required|numeric|min:0|max:99.99',
             'assignments.*.supervisor_id'=>'nullable|exists:supervisors,id',
         ]);
@@ -200,7 +200,7 @@ class ApiController extends Controller
             'assignments'=>'sometimes|array',
             'assignments.*.teacher_id'=>'required|exists:teachers,id',
             'assignments.*.subject'=>'required|string|max:150|distinct',
-            'assignments.*.lesson_price'=>'required|numeric|min:0',
+            'assignments.*.lesson_price'=>'required|numeric|min:0.01',
             'assignments.*.academy_percentage'=>'required|numeric|min:0|max:99.99',
             'assignments.*.supervisor_id'=>'nullable|exists:supervisors,id',
         ]);
